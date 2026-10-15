@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w apps/api\" \"npm start -w apps/web\""
+    "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w apps/api\" \"npm start -w apps/web\"",
+    "db:reset": "npm run db:reset -w apps/api"
   },
   "keywords": [],
   "author": "",
