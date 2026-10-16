@@ -1,5 +1,17 @@
 /* You can add global styles to this file, and also import other style files */
 body {
+    background-color: #272727;
+    text-align: center;
+}
+
+main, form {
+    display: flex;
+    align-items: center;
+    justify-content: start;
+    flex-direction: column;
+}
+
+h1 {
     font-family: "Honk", system-ui;
     font-optical-sizing: auto;
     font-weight: 400;
@@ -7,4 +19,35 @@ body {
     font-variation-settings:
         "MORF" 0,
         "SHLN" 50;
+    font-size: 4rem;
+}
+
+p, button, a {
+    border-radius: 5px;
+    border: 1px solid #aaa;
+    background-color: #eee;
+    text-decoration: none;
+    color: black;
+    box-shadow: -3px 5px #a0a0a0;
+    display: block;
+    padding: 5px;
+
+    font-family: "Lato", sans-serif;
+    font-weight: 400;
+    font-style: normal;
+}
+
+button, a {
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+button:hover, a:hover {
+    cursor: pointer;
+    background-color: #ccc;
+}
+
+button:active, a:active {
+    translate: -3px 5px;
+    box-shadow: none;
 }
