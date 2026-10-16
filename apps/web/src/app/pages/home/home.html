@@ -1,2 +1,2 @@
-<h1>Home</h1>
-<a routerLink="/login">Log out</a>
+<h1>Home for {{ auth.user()?.name }}</h1>
+<button (click)="logout()">Log out</button>

@@ -22,5 +22,10 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "express-mysql-session": {
+      "mysql2": "^3.23.1"
+    }
   }
 }
