@@ -13,7 +13,6 @@ export const appConfig: ApplicationConfig = {
         provideRouter(routes),
         provideHttpClient(),        
         provideAppInitializer(() => {
-            //if (!isPlatformBrowser(inject(PLATFORM_ID))) return of(null);
             return inject(AuthService).loadSession();
         }),
     ],
