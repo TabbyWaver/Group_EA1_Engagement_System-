@@ -13,8 +13,7 @@ export const appConfig: ApplicationConfig = {
         provideRouter(routes),
         provideHttpClient(),        
         provideAppInitializer(() => {
-            // Skip during Angular's server-side build step; there's no session there
-            if (!isPlatformBrowser(inject(PLATFORM_ID))) return of(null);
+            //if (!isPlatformBrowser(inject(PLATFORM_ID))) return of(null);
             return inject(AuthService).loadSession();
         }),
     ],
