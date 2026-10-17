@@ -2,6 +2,7 @@
 body {
     background-color: #272727;
     text-align: center;
+    margin: 0;
 }
 
 main, form {
@@ -32,6 +33,7 @@ p, button, a, input {
     box-shadow: -3px 5px #a0a0a0;
     display: block;
     padding: 5px;
+    margin: 0 5vw;
 
     font-family: "Lato", sans-serif;
     font-weight: 400;
