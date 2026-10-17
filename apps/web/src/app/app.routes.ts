@@ -4,12 +4,14 @@ import { authGuard, guestGuard } from './guards/auth.guard';
 
 import { Login } from './pages/login/login';
 import { Home } from './pages/home/home';
+import { ResetPassword } from './pages/reset-password/reset-password';
 import { Lost } from './pages/lost/lost';
 
 export const routes: Routes = [
-  { path: '', redirectTo: 'login', pathMatch: 'full' },
-  { path: 'login', component: Login, canActivate: [guestGuard] },
-  { path: 'home', component: Home, canActivate: [authGuard] },
-  { path: 'lost', component: Lost },
-  { path: '**', redirectTo: 'lost' },
+    { path: '', redirectTo: 'login', pathMatch: 'full' },
+    { path: 'login', component: Login, canActivate: [guestGuard] },
+    { path: 'resetPassword', component: ResetPassword, canActivate: [guestGuard] },
+    { path: 'home', component: Home, canActivate: [authGuard] },
+    { path: 'lost', component: Lost },
+    { path: '**', redirectTo: 'lost' },
 ];

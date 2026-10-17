@@ -9,6 +9,7 @@ main, form {
     align-items: center;
     justify-content: start;
     flex-direction: column;
+    gap: 20px;
 }
 
 h1 {
@@ -22,7 +23,7 @@ h1 {
     font-size: 4rem;
 }
 
-p, button, a {
+p, button, a, input {
     border-radius: 5px;
     border: 1px solid #aaa;
     background-color: #eee;
