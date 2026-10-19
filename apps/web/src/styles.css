@@ -1,4 +1,12 @@
 /* You can add global styles to this file, and also import other style files */
+:root {
+    --text: rgb(9, 11, 9);
+--background: rgb(245, 247, 245);
+--primary: rgb(114, 142, 115);
+--secondary: rgb(177, 191, 192);
+--accent: rgb(142, 157, 164);
+}
+
 body {
     background-color: #272727;
     text-align: center;
