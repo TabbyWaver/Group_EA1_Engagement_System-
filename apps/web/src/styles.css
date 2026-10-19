@@ -2,15 +2,16 @@
 @import url('https://fonts.googleapis.com/css?family=Quicksand:700|Quicksand:400');
 :root {
     --text: rgb(9, 11, 9);
---background: rgb(245, 247, 245);
---primary: rgb(114, 142, 115);
---secondary: rgb(177, 191, 192);
---accent: rgb(142, 157, 164);
+    --background: rgb(245, 247, 245);
+    --primary: rgb(114, 142, 115);
+    --secondary: rgb(177, 191, 192);
+    --accent: rgb(142, 157, 164);
 }
 
 body {
   font-family: 'Quicksand';
   font-weight: 400;
+  background-color: var(--background);
 }
 
 main, form {
