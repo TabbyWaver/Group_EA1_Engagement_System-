@@ -1,4 +1,5 @@
 /* You can add global styles to this file, and also import other style files */
+@import url('https://fonts.googleapis.com/css?family=Quicksand:700|Quicksand:400');
 :root {
     --text: rgb(9, 11, 9);
 --background: rgb(245, 247, 245);
