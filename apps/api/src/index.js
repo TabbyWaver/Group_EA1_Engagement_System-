@@ -91,6 +91,20 @@ app.post('/api/auth/logout', (req, res) => {
     });
 });
 
+app.get('/api/events/owned', requireAuth, async (req, res) => {
+    try {
+        const [events] = await pool.query(
+            'SELECT name, date, url FROM events WHERE owner = ? ORDER BY created_at DESC',
+            [req.session.userId]
+        );
+
+        res.status(200).json(events);
+    } catch (error) {
+        console.error('Error fetching events:', error);
+        res.status(500).json({ error: 'Failed to fetch events' });
+    }
+});
+
 
 
 
