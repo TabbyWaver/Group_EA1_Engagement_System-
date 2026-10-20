@@ -2,32 +2,32 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import session from 'express-session';
-import expressMySqlSession from 'express-mysql-session';
+import connectPgSimple from "connect-pg-simple";
 
 import bcrypt from 'bcryptjs';// for the password hashing
 
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import mysql from 'mysql2/promise';
+import pg from "pg";
 
 const app = express();
-const pool = mysql.createPool({
-    uri: process.env.DATABASE_URL,
-    ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false },
 });
 
 app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',') ?? true }));
 app.use(express.json());
 
 // session stuff
-const MySQLStore = expressMySqlSession(session);
+const PgStore = connectPgSimple(session);
 
 app.set('trust proxy', 1); // Render sits behind a proxy; needed for secure cookies
 
 app.use(session({
     secret: process.env.SESSION_SECRET,
-    store: new MySQLStore({}, pool),
+    store: new PgStore({ pool, createTableIfMissing: true }),
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -46,18 +46,18 @@ function requireAuth(req, res, next) {
 
 // endpoints!
 app.get('/api/health', async (req, res) => {
-    const [rows] = await pool.query('SELECT 1 AS ok');
+    const { rows } = await pool.query('SELECT 1 AS ok');
     res.json({ status: 'ok', db: rows[0].ok === 1 });
 });
 
 app.post('/api/auth/login', async (req, res) => {
+    pg.types.setTypeParser(20, Number);
     const { email, password } = req.body ?? {};
     if (!email || !password) {
         return res.status(400).json({ error: 'Email and password are required' });
     }
-
-    const [rows] = await pool.query(
-        'SELECT id, email, name, password_hash FROM users WHERE email = ? LIMIT 1',
+    const { rows } = await pool.query(
+        'SELECT id, email, name, password_hash FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
         [email]
     );
     const user = rows[0];
@@ -76,8 +76,8 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 app.get('/api/auth/me', requireAuth, async (req, res) => {
-    const [rows] = await pool.query(
-        'SELECT id, email, name FROM users WHERE id = ?',
+    const { rows } = await pool.query(
+        'SELECT id, email, name FROM users WHERE id = $1',
         [req.session.userId]
     );
     if (!rows[0]) return res.status(401).json({ error: 'Not logged in' });
@@ -93,8 +93,8 @@ app.post('/api/auth/logout', (req, res) => {
 
 app.get('/api/events/owned', requireAuth, async (req, res) => {
     try {
-        const [events] = await pool.query(
-            'SELECT name, date, url FROM events WHERE owner = ? ORDER BY created_at DESC',
+        const { rows: events } = await pool.query(
+            'SELECT name, date, url FROM events WHERE owner = $1 ORDER BY created_at DESC',
             [req.session.userId]
         );
 

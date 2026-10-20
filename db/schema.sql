@@ -1,34 +1,47 @@
-DROP TABLE IF EXISTS users, events;
+DROP TABLE IF EXISTS eventpermissions, events, users CASCADE;
 
 CREATE TABLE users (
-    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    email         VARCHAR(255)    NOT NULL,
-    password_hash VARCHAR(255)    NOT NULL,
-    name          VARCHAR(100)    NOT NULL,
-    created_at    TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    UNIQUE KEY uq_users_email (email)
-) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+    id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email         VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    name          VARCHAR(100) NOT NULL,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- MySQL's utf8mb4_unicode_ci made the email check case-insensitive; this keeps that behaviour
+CREATE UNIQUE INDEX uq_users_email ON users (LOWER(email));
 
 CREATE TABLE events (
-    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    name          VARCHAR(100)    NOT NULL,
-    owner         BIGINT UNSIGNED NOT NULL,
+    id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name          VARCHAR(100) NOT NULL,
+    owner         BIGINT       NOT NULL REFERENCES users(id),
     url           VARCHAR(255),
     date          VARCHAR(100),
-    created_at    TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    FOREIGN KEY (owner) REFERENCES users(id)
-) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE eventpermissions (
-    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    user_id       BIGINT UNSIGNED NOT NULL,
-    event_id      BIGINT UNSIGNED NOT NULL,
-    permissions   VARCHAR(32)     NOT NULL DEFAULT "view",
-    PRIMARY KEY (id),
-    FOREIGN KEY (user_id) REFERENCES users(id),
-    FOREIGN KEY (event_id) REFERENCES events(id)
-) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+    id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id       BIGINT       NOT NULL REFERENCES users(id),
+    event_id      BIGINT       NOT NULL REFERENCES events(id),
+    permissions   VARCHAR(32)  NOT NULL DEFAULT 'view'
+);
+
+-- Postgres has no ON UPDATE CURRENT_TIMESTAMP, so a trigger does the same job
+CREATE OR REPLACE FUNCTION set_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER users_set_updated_at
+    BEFORE UPDATE ON users
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE TRIGGER events_set_updated_at
+    BEFORE UPDATE ON events
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
