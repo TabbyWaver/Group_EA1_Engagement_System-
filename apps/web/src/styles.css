@@ -1,4 +1,7 @@
-/* You can add global styles to this file, and also import other style files */
+/* * * * * * * * * * */
+/*        Base       */
+/* * * * * * * * * * */
+
 @import url('https://fonts.googleapis.com/css?family=Quicksand:700|Quicksand:400');
 :root {
     --text: rgb(9, 11, 9);
@@ -9,9 +12,10 @@
 }
 
 body {
-  font-family: 'Quicksand';
+  font-family: 'Quicksand', sans-serif;
   font-weight: 400;
   background-color: var(--background);
+  color: var(--text);
 }
 
 main, form {
@@ -23,8 +27,7 @@ main, form {
 }
 
 h1, h2, h3, h4, h5 {
-  font-family: 'Quicksand';
-  font-weight: 700;
+    font-weight: 700;
 }
 
 html {font-size: 100%;} /* 16px */
@@ -40,34 +43,3 @@ h4 {font-size: 1.999rem; /* 32px */}
 h5 {font-size: 1.414rem; /* 22.56px */}
 
 small {font-size: 0.707rem; /* 11.36px */}
-
-p, button, a, input {
-    border-radius: 5px;
-    border: 1px solid #aaa;
-    background-color: #eee;
-    text-decoration: none;
-    color: black;
-    box-shadow: -3px 5px #a0a0a0;
-    display: block;
-    padding: 5px;
-    margin: 0 5vw;
-
-    font-family: "Lato", sans-serif;
-    font-weight: 400;
-    font-style: normal;
-}
-
-button, a {
-    font-weight: bold;
-    text-transform: uppercase;
-}
-
-button:hover, a:hover {
-    cursor: pointer;
-    background-color: #ccc;
-}
-
-button:active, a:active {
-    translate: -3px 5px;
-    box-shadow: none;
-}

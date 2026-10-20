@@ -10,3 +10,27 @@ canvas {
     border: 2px solid #d40886;
     box-shadow: -8px 15px black;
 }
+
+.map-floor-control {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    padding: 5px;
+    gap: 5px;
+
+    & .selecter {
+        position: absolute;
+        top:0;
+        bottom: 0;
+        left: 0;
+        width: 100px;
+        background-color: #d40886;
+    }
+}
+
+.map-timeline-control {
+    width: 80%;
+    background-color: var(--secondary);
+    height: 30px;
+}
