@@ -1,6 +1,13 @@
 <main>
     <h1>Event: {{ name() }}</h1>
-    <p>Event description or something</p>
-    <app-map />
+
+    @if (event.isLoading()) {
+        <p>Loading…</p>
+    } @else if (event.value(); as e) {
+        <p>{{ e.date }}</p>
+        <app-map [floors]="e.rooms" />
+    } @else if (event.error()) {
+        <p>Couldn't load this event.</p>
+    }
     <button (click)="back()">Home</button>
 </main>

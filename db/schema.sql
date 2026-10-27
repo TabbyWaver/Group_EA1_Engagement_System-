@@ -15,11 +15,11 @@ CREATE UNIQUE INDEX uq_users_email ON users (LOWER(email));
 CREATE TABLE events (
     id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name          VARCHAR(100) NOT NULL,
-    owner         BIGINT       NOT NULL REFERENCES users(id),
-    url           VARCHAR(255),
     date          VARCHAR(100),
+    rooms         JSONB        NOT NULL DEFAULT '{}'::jsonb,
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT rooms_is_array CHECK (jsonb_typeof(rooms) = 'object')
 );
 
 CREATE TABLE eventpermissions (

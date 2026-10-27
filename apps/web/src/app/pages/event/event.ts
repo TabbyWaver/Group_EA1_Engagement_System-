@@ -1,7 +1,8 @@
 import { Component, inject, input, effect } from '@angular/core';
 import { Router } from '@angular/router';
 import { Map } from '../../components/map/map';
-import { HttpClient } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
+import { EventDetails } from '../../models/events';
 
 @Component({
     imports: [Map],
@@ -14,12 +15,9 @@ export class Event {
 
     name = input.required<string>();// pre decoded
 
-    constructor() {
-        effect(() => {
-            const eventName = this.name();
-            // load the event / update the three.js scene here
-        });
-    }
+    event = httpResource<EventDetails>(
+        () => `/api/events/${encodeURIComponent(this.name())}`
+    );
 
     back() {
         this.router.navigate(['/home']);

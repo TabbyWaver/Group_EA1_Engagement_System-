@@ -1,7 +1,9 @@
-import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, viewChild, input } from '@angular/core';
+import { computed, effect, signal } from '@angular/core';
 import * as THREE from 'three';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
+import { Floors, Room } from '../../models/events';
 
 @Component({
     imports: [],
@@ -14,18 +16,37 @@ export class Map {
     private destroyRef = inject(DestroyRef);
     private ngZone = inject(NgZone);
 
+    floors = input<Floors>({});
+
+    private floorOrder = ['ground', 'first', 'second'];
+    floorNames = computed(() =>
+        Object.keys(this.floors()).sort((a, b) => {
+            const ia = this.floorOrder.indexOf(a), ib = this.floorOrder.indexOf(b);
+            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        })
+    );
+
+    private selectedFloor = signal<string | null>(null);
+    currentFloor = computed(() => {
+        const sel = this.selectedFloor();
+        return sel && this.floorNames().includes(sel) ? sel : this.floorNames()[0];
+    });
+
+    private building = new THREE.Group();
+    private ready = signal(false);
+
     constructor() {
-        // Runs once, in the browser only, after the canvas is in the page
         afterNextRender(() => this.ngZone.runOutsideAngular(() => this.init()));
+
+        // Rebuild whenever the data or floor changes (and once the scene exists)
+        effect(() => {
+            const rooms = this.floors()[this.currentFloor()] ?? [];
+            if (this.ready()) this.buildRooms(rooms);
+        });
     }
 
-    floors: string[] = ['ground', 'first', 'second'];
-    selectedFloor: string = 'ground';
-
-    switchFloor(floor?: string): void {
-        if (floor) {
-            this.selectedFloor = floor;
-        }
+    switchFloor(floor: string): void {
+        this.selectedFloor.set(floor);
     }
 
     private init() {
@@ -73,51 +94,8 @@ export class Map {
         controls.enableZoom = false;
 
         // building
-
-        const wall_width = 10;
-        const rooms = [
-            {type: "floor", origin: {x:-50, y:-225}, size: {x:100, y:150}, color: "#dd6f25", doors: [[{offset:25, width: 50}], [{offset:100, width: 50}], [{offset:0, width: 100}]]},
-            {type: "floor", origin: {x:-50, y:-125}, size: {x:600, y:50}, color: "#dd6f25", doors: [[{offset:0, width: 150}, {offset:100, width: 100}, {offset:100, width: 50}, {offset:25, width: 50}], [{offset:0, width: 50}], [{offset:500, width: 50}], [{offset:0, width: 50}]]},
-            {type: "floor", origin: {x:-150, y:-225}, size: {x:100, y:150}, color: "#dd2525", doors: [[], [], [], [{offset:100, width: 50}]]},
-            {type: "floor", origin: {x:75, y:-225}, size: {x:150, y:150}, color: "#dd2525", doors: [[], [], [{offset:100, width: 50}]]},
-            {type: "floor", origin: {x:-450, y:-200}, size: {x:200, y:200}, color: "#dd2525", doors: [[], [], [], [{offset:150, width: 50}]]},
-            {type: "floor", origin: {x:450, y:-200}, size: {x:400, y:200}, color: "#dd2525", doors: [[], [{offset:0, width: 200}]]},
-            {type: "floor", origin: {x:0, y:100}, size: {x:800, y:400}, color: "#25dd78", doors: [[{offset:550, width: 50}]]},
-            {type: "floor", origin: {x:-275, y:-225}, size: {x:150, y:150}, color: "#7b25dd", doors: [[], [], [{offset:0, width: 150}]]},
-            {type: "floor", origin: {x:200, y:-225}, size: {x:100, y:150}, color: "#256fdd", doors: [[], [], [{offset:25, width: 50}]]},
-        ];
-
-        for (const room of rooms) {
-            let mesh;
-            mesh = new THREE.Mesh( new THREE.PlaneGeometry( room.size.x, room.size.y ), new THREE.MeshStandardMaterial({color: room.color}) );
-            mesh.receiveShadow = true;
-            scene.add( mesh );
-            mesh.position.set(room.origin.x, 0, room.origin.y);
-            mesh.rotation.x = -Math.PI/2;
-            for (let i=0;i<4;i++) {
-                let target_width = i%2 ? room.size.y : room.size.x;
-                let remaining_width = target_width;
-                if (room.doors[i]) {
-                    for (const door of room.doors[i]) {
-                        if (door.offset > 0) {
-                            mesh = new THREE.Mesh( new THREE.BoxGeometry(door.offset*(1-i%2)+wall_width, 50, door.offset*(i%2)+wall_width), new THREE.MeshStandardMaterial({color: "#eeeeee"}) );
-                            mesh.position.set(room.origin.x+room.size.x*(i%2)*(i-2)/2 + (target_width/2 - remaining_width + door.offset/2)*(1-i%2), 25, room.origin.y+room.size.y*(1-i%2)*(i-1)/2  + (target_width/2 - remaining_width + door.offset/2)*(i%2));
-                            mesh.receiveShadow = true;
-                            mesh.castShadow = true;
-                            scene.add( mesh );
-                        }
-                        remaining_width -= door.offset + door.width;
-                    }
-                }
-                if (remaining_width > 0) {
-                    mesh = new THREE.Mesh( new THREE.BoxGeometry(remaining_width*(1-i%2)+wall_width, 50, remaining_width*(i%2)+wall_width), new THREE.MeshStandardMaterial({color: "#eeeeee"}) );
-                    mesh.position.set(room.origin.x+room.size.x*(i%2)*(i-2)/2 + (target_width/2 - remaining_width/2)*(1-i%2), 25, room.origin.y+room.size.y*(1-i%2)*(i-1)/2  + (target_width/2 - remaining_width/2)*(i%2));
-                    mesh.receiveShadow = true;
-                    mesh.castShadow = true;
-                    scene.add( mesh );
-                }
-            }
-        }
+        scene.add(this.building);
+        this.ready.set(true);
 
         // lights
         const dirLight1 = new THREE.DirectionalLight(0xffffff, 3);
@@ -254,5 +232,50 @@ export class Map {
             });
 
         gui.close();
+    }
+
+    private buildRooms(rooms: Room[]) {
+        // Free the previous floor's GPU resources
+        this.building.traverse(obj => {
+        if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            obj.material.dispose();
+        }
+        });
+        this.building.clear();
+
+        const wall_width = 10;
+
+        for (const room of rooms) {
+            let mesh;
+            mesh = new THREE.Mesh( new THREE.PlaneGeometry( room.size.x, room.size.y ), new THREE.MeshStandardMaterial({color: room.color}) );
+            mesh.receiveShadow = true;
+            this.building.add( mesh );
+            mesh.position.set(room.origin.x, 0, room.origin.y);
+            mesh.rotation.x = -Math.PI/2;
+            for (let i=0;i<4;i++) {
+                let target_width = i%2 ? room.size.y : room.size.x;
+                let remaining_width = target_width;
+                if (room.doors[i]) {
+                    for (const door of room.doors[i]) {
+                        if (door.offset > 0) {
+                            mesh = new THREE.Mesh( new THREE.BoxGeometry(door.offset*(1-i%2)+wall_width, 50, door.offset*(i%2)+wall_width), new THREE.MeshStandardMaterial({color: "#eeeeee"}) );
+                            mesh.position.set(room.origin.x+room.size.x*(i%2)*(i-2)/2 + (target_width/2 - remaining_width + door.offset/2)*(1-i%2), 25, room.origin.y+room.size.y*(1-i%2)*(i-1)/2  + (target_width/2 - remaining_width + door.offset/2)*(i%2));
+                            mesh.receiveShadow = true;
+                            mesh.castShadow = true;
+                            this.building.add( mesh );
+                        }
+                        remaining_width -= door.offset + door.width;
+                    }
+                }
+                if (remaining_width > 0) {
+                    mesh = new THREE.Mesh( new THREE.BoxGeometry(remaining_width*(1-i%2)+wall_width, 50, remaining_width*(i%2)+wall_width), new THREE.MeshStandardMaterial({color: "#eeeeee"}) );
+                    mesh.position.set(room.origin.x+room.size.x*(i%2)*(i-2)/2 + (target_width/2 - remaining_width/2)*(1-i%2), 25, room.origin.y+room.size.y*(1-i%2)*(i-1)/2  + (target_width/2 - remaining_width/2)*(i%2));
+                    mesh.receiveShadow = true;
+                    mesh.castShadow = true;
+                    this.building.add( mesh );
+                }
+            }
+        }
     }
 }
