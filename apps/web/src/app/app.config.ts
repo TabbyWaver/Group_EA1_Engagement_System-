@@ -3,14 +3,14 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners, inject, PLATFORM
 import { isPlatformBrowser } from '@angular/common';
 import { of } from 'rxjs';
 import { AuthService } from './services/auth.service';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
 import { provideHttpClient } from '@angular/common/http';
 
 export const appConfig: ApplicationConfig = {
     providers: [
         provideBrowserGlobalErrorListeners(),
-        provideRouter(routes),
+        provideRouter(routes, withComponentInputBinding()),
         provideHttpClient(),        
         provideAppInitializer(() => {
             return inject(AuthService).loadSession();

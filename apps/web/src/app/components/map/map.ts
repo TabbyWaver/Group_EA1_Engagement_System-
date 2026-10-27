@@ -19,8 +19,17 @@ export class Map {
         afterNextRender(() => this.ngZone.runOutsideAngular(() => this.init()));
     }
 
+    floors: string[] = ['ground', 'first', 'second'];
+    selectedFloor: string = 'ground';
+
+    switchFloor(floor?: string): void {
+        if (floor) {
+            this.selectedFloor = floor;
+        }
+    }
+
     private init() {
-        const scale = {x: 0.9, y: 0.8}
+        const scale = {x: 1, y: 0.8}
 
         //init
         let camera, scene, renderer, controls;
@@ -33,7 +42,7 @@ export class Map {
         camera.position.set( 0, 650, -200 );
 
         scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x272727);
+        scene.background = new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background'));
 
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
         renderer.setPixelRatio(window.devicePixelRatio);// maybe change with scale.x and .y
@@ -60,6 +69,8 @@ export class Map {
         controls.maxDistance = 700;
 
         controls.maxPolarAngle = Math.PI / 2;
+
+        controls.enableZoom = false;
 
         // building
 

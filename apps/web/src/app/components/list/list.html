@@ -1,14 +1,16 @@
-<section>
-    <h2>{{ title }}</h2>
-    <ul>
-        @for (item of items; track item.title) {
-            <li>
-                <h3>{{ item.title }}</h3>
-                <p>{{item.description}}</p>
-                <a href="{{item.url}}" target="_blank">
-                    ->
-                </a>
-            </li>
-        }
-    </ul>
+<section class="link-list">
+  <h2>{{ title }}</h2>
+  <ul>
+    @for (item of items; track item.title) {
+      <li>
+        <a [href]="item.url">
+          <div class="text">
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.description }}</p>
+          </div>
+          <span class="arrow" aria-hidden="true">→</span>
+        </a>
+      </li>
+    }
+  </ul>
 </section>

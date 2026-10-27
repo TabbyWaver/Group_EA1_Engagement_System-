@@ -91,7 +91,7 @@ app.post('/api/auth/logout', (req, res) => {
     });
 });
 
-app.get('/api/events/owned', requireAuth, async (req, res) => {
+app.get('/api/events', requireAuth, async (req, res) => {
     try {
         const { rows: events } = await pool.query(
             'SELECT name, date, url FROM events WHERE owner = $1 ORDER BY created_at DESC',
