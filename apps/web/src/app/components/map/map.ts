@@ -76,7 +76,7 @@ export class Map {
         const divisions = 10;
         const gridHelper = new THREE.GridHelper( size, divisions );
         const axesHelper = new THREE.AxesHelper( 50 );
-        //scene.add( axesHelper,gridHelper );
+        scene.add( axesHelper,gridHelper );
 
         //controls
         controls = new MapControls( camera, renderer.domElement );
@@ -86,12 +86,12 @@ export class Map {
 
         controls.screenSpacePanning = false;
 
-        controls.minDistance = 100;
+        controls.minDistance = 10;
         controls.maxDistance = 700;
 
         controls.maxPolarAngle = Math.PI / 2;
 
-        controls.enableZoom = false;
+        controls.enableZoom = true;
 
         // building
         scene.add(this.building);
@@ -234,6 +234,102 @@ export class Map {
         gui.close();
     }
 
+    private createWall(x: number, y: number, depth: number, width: number, rotation: number) {
+        let mesh = new THREE.Mesh( new THREE.BoxGeometry(depth+width, 50, width), new THREE.MeshStandardMaterial({color: "#eeeeee"}) );
+        mesh.position.set(x, 25, -y);
+        mesh.rotateY(-rotation);
+        mesh.receiveShadow = true;
+        mesh.castShadow = true;
+        this.building.add( mesh );
+    }
+
+    private addWallSegment(x0: number, y0: number, x1: number, y1: number, wallWidth: number) {
+        const dx = x1 - x0, dy = y1 - y0;
+        const length = Math.hypot(dx, dy);
+        if (length < 1e-6) return;   // skip zero-length segments
+        this.createWall((x0 + x1) / 2, (y0 + y1) / 2, length, wallWidth, -Math.atan2(dy, dx));
+    }
+
+    private parseSvgPath2(svgpath: string) {
+        const wall_width = 10;
+
+        const tokens = svgpath.trim().split(/[\s,]+/);
+        const roomShape = new THREE.Shape();
+        let i = 0;
+        let ix = 99.9998;
+        let iy = 99.9998;
+        let cx = 0;
+        let cy = 0;
+
+        const num = () => {
+            const v = parseFloat(tokens[i++]);
+            if (Number.isNaN(v)) throw new Error(`Expected number at token ${i - 1}`);
+            return v;
+        };
+
+        while (i < tokens.length) {
+            const cmd = tokens[i++];
+            switch (cmd) {
+                case 'M': {
+                    const x = num(), y = num();
+                    roomShape.moveTo(x, y);
+
+                    if (ix == 99.9998) {
+                        ix = x;
+                        iy = y;
+                    }
+
+                    cx=x;
+                    cy=y;
+                    break;
+                }
+                case 'L': {
+                    const x = num(), y = num();
+                    roomShape.lineTo(x, y);
+
+                    let hypotenuse = Math.sqrt(Math.pow(x - cx, 2)+Math.pow(y - cy, 2))
+                    this.createWall(cx+(x-cx)/2, cy+(y-cy)/2, hypotenuse, wall_width, Math.asin((y-cy)/hypotenuse))
+
+                    cx=x;
+                    cy=y;
+                    break;
+                }
+                case 'C': {
+                    const x1 = num(), y1 = num();
+                    const x2 = num(), y2 = num();
+                    const x = num(), y = num();
+                    roomShape.bezierCurveTo(x1, y1, x2, y2, x, y);
+
+                    const curve = new THREE.CubicBezierCurve(
+                        new THREE.Vector2(cx, cy),
+                        new THREE.Vector2(x1, y1),
+                        new THREE.Vector2(x2, y2),
+                        new THREE.Vector2(x, y)
+                    );
+                    const segments = Math.max(4, Math.ceil(curve.getLength() / 20));  // roughly one piece per 20 units
+                    const pts = curve.getSpacedPoints(segments);
+                    for (let k = 1; k < pts.length; k++) {
+                        this.addWallSegment(pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y, wall_width);
+                    }
+
+                    cx = x;
+                    cy = y;
+                    break;
+                }
+                case 'Z':
+                case 'z':
+                    roomShape.closePath();
+
+                    let hypotenuse = Math.sqrt(Math.pow(ix - cx, 2)+Math.pow(iy - cy, 2))
+                    this.createWall(cx+(ix-cx)/2, cy+(iy-cy)/2, hypotenuse, wall_width, Math.asin((iy-cy)/hypotenuse))
+                    break;
+                default:
+                    throw new Error(`Unsupported path command: ${cmd}`);
+            }
+        }
+        return roomShape;
+    }
+
     private buildRooms(rooms: Room[]) {
         // Free the previous floor's GPU resources
         this.building.traverse(obj => {
@@ -244,38 +340,14 @@ export class Map {
         });
         this.building.clear();
 
-        const wall_width = 10;
+        const room_shape_quality = 10;
 
         for (const room of rooms) {
             let mesh;
-            mesh = new THREE.Mesh( new THREE.PlaneGeometry( room.size.x, room.size.y ), new THREE.MeshStandardMaterial({color: room.color}) );
+            mesh = new THREE.Mesh( new THREE.ShapeGeometry( this.parseSvgPath2(room.svgpath), room_shape_quality ), new THREE.MeshStandardMaterial({color: room.color}) );
             mesh.receiveShadow = true;
             this.building.add( mesh );
-            mesh.position.set(room.origin.x, 0, room.origin.y);
             mesh.rotation.x = -Math.PI/2;
-            for (let i=0;i<4;i++) {
-                let target_width = i%2 ? room.size.y : room.size.x;
-                let remaining_width = target_width;
-                if (room.doors[i]) {
-                    for (const door of room.doors[i]) {
-                        if (door.offset > 0) {
-                            mesh = new THREE.Mesh( new THREE.BoxGeometry(door.offset*(1-i%2)+wall_width, 50, door.offset*(i%2)+wall_width), new THREE.MeshStandardMaterial({color: "#eeeeee"}) );
-                            mesh.position.set(room.origin.x+room.size.x*(i%2)*(i-2)/2 + (target_width/2 - remaining_width + door.offset/2)*(1-i%2), 25, room.origin.y+room.size.y*(1-i%2)*(i-1)/2  + (target_width/2 - remaining_width + door.offset/2)*(i%2));
-                            mesh.receiveShadow = true;
-                            mesh.castShadow = true;
-                            this.building.add( mesh );
-                        }
-                        remaining_width -= door.offset + door.width;
-                    }
-                }
-                if (remaining_width > 0) {
-                    mesh = new THREE.Mesh( new THREE.BoxGeometry(remaining_width*(1-i%2)+wall_width, 50, remaining_width*(i%2)+wall_width), new THREE.MeshStandardMaterial({color: "#eeeeee"}) );
-                    mesh.position.set(room.origin.x+room.size.x*(i%2)*(i-2)/2 + (target_width/2 - remaining_width/2)*(1-i%2), 25, room.origin.y+room.size.y*(1-i%2)*(i-1)/2  + (target_width/2 - remaining_width/2)*(i%2));
-                    mesh.receiveShadow = true;
-                    mesh.castShadow = true;
-                    this.building.add( mesh );
-                }
-            }
         }
     }
 }

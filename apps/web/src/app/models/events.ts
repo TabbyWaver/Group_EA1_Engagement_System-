@@ -1,11 +1,7 @@
-export interface Door { offset: number; width: number; }
-
 export interface Room {
     name: string;
-    origin: { x: number; y: number };
-    size: { x: number; y: number };
     color: string;
-    doors: Door[][];
+    svgpath: string;
 }
 
 export type Floors = Record<string, Room[]>;
