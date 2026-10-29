@@ -2,7 +2,6 @@ export interface Door { offset: number; width: number; }
 
 export interface Room {
     name: string;
-    type: string;
     origin: { x: number; y: number };
     size: { x: number; y: number };
     color: string;
