@@ -12,7 +12,7 @@ VALUES (
         {"name": "Atrium",     "color": "#25dd78", "svgpath": "M 0 0 L 130 0 L 130 50 L 0 50 L 0 0" }
       ],
       "first": [
-        {"name": "Atrium",     "color": "#dd6f25", "svgpath": "M 0 0 L 639 3 L 478 294 L 147 395 L -3 346 C 74 241 -135 119 0 0" }
+        {"name": "Atrium",     "color": "#dd6f25", "svgpath": "M 0 0 L 350 0 M 400 0 L 639 0 L 478 294 L 147 395 L 0 346 C 74 241 -135 119 0 0" }
       ],
       "ground": [
         {"name": "Atrium",     "color": "#7b25dd", "svgpath": "M -300 -200 L -50 -200 C 0 -140 -100 -60 -50 0 L -300 0 Z" },
