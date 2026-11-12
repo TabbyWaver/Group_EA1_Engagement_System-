@@ -11,11 +11,18 @@
     --accent: rgb(142, 157, 164);
 }
 
+* {
+    box-sizing: border-box;
+}
+
 body {
   font-family: 'Quicksand', sans-serif;
   font-weight: 400;
   background-color: var(--background);
   color: var(--text);
+  
+  margin: 0;
+  padding: 0;
 }
 
 main, form {
@@ -43,3 +50,45 @@ h4 {font-size: 1.999rem; /* 32px */}
 h5 {font-size: 1.414rem; /* 22.56px */}
 
 small {font-size: 0.707rem; /* 11.36px */}
+
+button {
+    background-color: var(--primary);
+    color: white;
+
+    border: none;
+    border-radius: 10px;
+
+    padding: 12px 24px;
+
+    font-family: inherit;
+    font-weight: 700;
+
+    cursor: pointer;
+
+    transition: all 0.3s ease;
+}
+
+button:hover {
+    background-color: var(--accent);
+}
+
+input {
+    padding: 12px;
+
+    border: 1px solid var(--secondary);
+    border-radius: 8px;
+
+    font-family: inherit;
+
+    width: 100%;
+    max-width: 350px;
+}
+
+a {
+    color: var(--primary);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
