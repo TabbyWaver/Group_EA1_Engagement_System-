@@ -150,6 +150,7 @@ export class Map {
                 }
 
             } else {
+                console.log(90);
 
                 if ( INTERSECTED ) INTERSECTED.material.emissive.setHex( INTERSECTED.currentHex );
 
