@@ -58,17 +58,6 @@ export class Map {
         //init
         let camera, scene, renderer, raycaster, controls, stats;
         const canvas = this.canvas().nativeElement;
-        const pointer = new THREE.Vector2(10, 10);
-
-        const onPointerMove = (event: PointerEvent) => {
-            const rect = canvas.getBoundingClientRect();
-            pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-            pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-        };
-        const onPointerLeave = () => pointer.set(10, 10);
-
-        canvas.addEventListener('pointermove', onPointerMove);
-        canvas.addEventListener('pointerleave', onPointerLeave);
 
         canvas.style.marginLeft = 50-50*scale.x + "vw";
         canvas.style.width = 100*scale.x + '%';
@@ -90,10 +79,17 @@ export class Map {
 
         // ray caster
         raycaster = new THREE.Raycaster();
-        document.addEventListener( 'mousemove', function ( event ) {
-            pointer.x = ( event.clientX / window.innerWidth*scale.x ) * 2 - 1;
-            pointer.y = - ( event.clientY / window.innerHeight*scale.y  ) * 2 + 1;
-        } );
+        const pointer = new THREE.Vector2(10, 10);
+
+        const onPointerMove = (event: PointerEvent) => {
+            const rect = canvas.getBoundingClientRect();
+            pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        };
+        const onPointerLeave = () => pointer.set(10, 10);
+
+        canvas.addEventListener('pointermove', onPointerMove);
+        canvas.addEventListener('pointerleave', onPointerLeave);
 
         //controls
         controls = new MapControls( camera, renderer.domElement );
@@ -154,13 +150,12 @@ export class Map {
             if (intersects.length > 0) {
                 if (INTERSECTED !== intersects[0].object) {
                     var wall_count = 0;
-                    // intersects[wall_count].object.quaternion.x console log ect
                     while (intersects[wall_count].object.quaternion.x == 0 && intersects.length > wall_count+1) {
                         wall_count++;
                     }
                     if (intersects[wall_count].object.quaternion.x != 0) {
                         if (INTERSECTED) INTERSECTED.material.emissive.setHex(INTERSECTED.currentHex);
-                        INTERSECTED = intersects[0].object;
+                        INTERSECTED = intersects[wall_count].object;
                         INTERSECTED.currentHex = INTERSECTED.material.emissive.getHex();
                         INTERSECTED.material.emissive.setHex(0x00FF3F);
                     } else {
