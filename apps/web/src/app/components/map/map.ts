@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, vie
 import { computed, effect, signal } from '@angular/core';
 import * as THREE from 'three';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
+import Stats from 'three/addons/libs/stats.module.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { Floors, Room } from '../../models/events';
 
@@ -55,8 +56,9 @@ export class Map {
         const scale = {x: 1, y: 0.8}
 
         //init
-        let camera, scene, renderer, controls;
+        let camera, scene, renderer, raycaster, controls, stats;
         const canvas = this.canvas().nativeElement;
+        const pointer = new THREE.Vector2();
 
         canvas.style.marginLeft = 50-50*scale.x + "vw";
         canvas.style.width = 100*scale.x + '%';
@@ -72,6 +74,16 @@ export class Map {
         renderer.setSize( window.innerWidth*scale.x, window.innerHeight*scale.y );
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFShadowMap;
+
+        // stats
+        stats = new Stats();
+
+        // ray caster
+        raycaster = new THREE.Raycaster();
+        document.addEventListener( 'mousemove', function ( event ) {
+            pointer.x = ( event.clientX / window.innerWidth*scale.x ) * 2 - 1;
+            pointer.y = - ( event.clientY / window.innerHeight*scale.y  ) * 2 + 1;
+        } );
 
         //controls
         controls = new MapControls( camera, renderer.domElement );
@@ -121,9 +133,33 @@ export class Map {
         scene.add(ambientLight);
 
         // animate
+        let INTERSECTED: any;
         renderer.setAnimationLoop(time => {
+            raycaster.setFromCamera( pointer, camera );
+            const intersects = raycaster.intersectObjects( scene.children, false );
+            if ( intersects.length > 0 ) {
+
+                if ( INTERSECTED != intersects[ 0 ].object ) {
+
+                    if ( INTERSECTED ) INTERSECTED.material.emissive.setHex( INTERSECTED.currentHex );
+
+                    INTERSECTED = intersects[ 0 ].object;
+                    INTERSECTED.currentHex = INTERSECTED.material.emissive.getHex();
+                    INTERSECTED.material.emissive.setHex( 0xff0000 );
+
+                }
+
+            } else {
+
+                if ( INTERSECTED ) INTERSECTED.material.emissive.setHex( INTERSECTED.currentHex );
+
+                INTERSECTED = null;
+
+            }
+
             controls.update();
             renderer.render(scene, camera);
+            stats.update();
         });
 
         // resize
