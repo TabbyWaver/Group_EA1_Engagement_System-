@@ -80,11 +80,14 @@ export class Map {
         // ray caster
         raycaster = new THREE.Raycaster();
         const pointer = new THREE.Vector2(10, 10);
+        const info = document.getElementById("info-box");
 
         const onPointerMove = (event: PointerEvent) => {
             const rect = canvas.getBoundingClientRect();
             pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
             pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            if (info) info.style.left = (event.clientX - info.offsetWidth/2 ) + "px";
+            if (info) info.style.top = (event.clientY - info.offsetHeight ) + "px";
         };
         const onPointerLeave = () => pointer.set(10, 10);
 
@@ -158,14 +161,20 @@ export class Map {
                         INTERSECTED = intersects[wall_count].object;
                         INTERSECTED.currentHex = INTERSECTED.material.emissive.getHex();
                         INTERSECTED.material.emissive.setHex(0x00FF3F);
+                        if (info) {
+                            info.style.opacity = "1";
+                            info.children[0].textContent = INTERSECTED.name;
+                        }
                     } else {
                         if (INTERSECTED) INTERSECTED.material.emissive.setHex(INTERSECTED.currentHex);
                         INTERSECTED = null;
+                        if (info) info.style.opacity = "0";
                     }
                 }
             } else {
                 if (INTERSECTED) INTERSECTED.material.emissive.setHex(INTERSECTED.currentHex);
                 INTERSECTED = null;
+                if (info) info.style.opacity = "0";
             }
 
             controls.update();
@@ -392,6 +401,7 @@ export class Map {
             let mesh;
             mesh = new THREE.Mesh( new THREE.ShapeGeometry( this.parseSvgPath2(room.svgpath), room_shape_quality ), new THREE.MeshStandardMaterial({color: "#fa3095"}) );
             mesh.receiveShadow = true;
+            mesh.name = room.name;
             this.building.add( mesh );
             mesh.rotation.x = -Math.PI/2;
         }
