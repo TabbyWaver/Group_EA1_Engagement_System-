@@ -1,16 +1,33 @@
 <main>
-    <form (ngSubmit)="onSubmit()">
-        <h1>Welcome</h1>
-        <p>Sign in to view your events and engagement activities</p>
-        <input type="email" name="email" [(ngModel)]="email" placeholder="Email" required />
-        <input type="password" name="password" [(ngModel)]="password" placeholder="Password" required />
+    <h1>Welcome</h1>
+    <p>Sign in to view your events and engagement activities</p>
+    <form (ngSubmit)="onSubmit()" class="login-form">
+        <div class="login-card">
+          
+            <h2>Log in</h2>
+            <input
+                type="email"
+                name="email"
+                [(ngModel)]="email"
+                placeholder="Email"
+                required
+            />
 
-        <button type="submit">Log in</button>
+            <input
+                type="password"
+                name="password"
+                [(ngModel)]="password"
+                placeholder="Password"
+                required
+            />
 
-        <a routerLink="/resetPassword">Reset password</a>
+            <button type="submit">Log in</button>
+            <a routerLink="/resetPassword">Reset password</a>
 
-        @if (error()) {
-            <p>{{ error() }}</p>
-        }
+            @if (error()) {
+                <p>{{ error() }}</p>
+            }
+
+        </div>
     </form>
 </main>
