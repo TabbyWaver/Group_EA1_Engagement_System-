@@ -27,5 +27,8 @@
     "express-mysql-session": {
       "mysql2": "^3.23.1"
     }
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0"
   }
 }
