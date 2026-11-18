@@ -4,11 +4,11 @@
 
 @import url('https://fonts.googleapis.com/css?family=Quicksand:700|Quicksand:400');
 :root {
-    --text: rgb(9, 11, 9);
-    --background: rgb(245, 247, 245);
-    --primary: rgb(114, 142, 115);
-    --secondary: rgb(177, 191, 192);
-    --accent: rgb(142, 157, 164);
+    --text: #172D46;
+    --background: #F4F7F8;
+    --primary: #287C78;
+    --secondary: #DCE5E8;
+    --accent: #1F6663;
 }
 
 * {
