@@ -77,14 +77,14 @@ input:focus-visible {
 
 input {
     padding: 12px;
-
     border: 1px solid var(--secondary);
     border-radius: 8px;
-
     font-family: inherit;
-
     width: 100%;
     max-width: 350px;
+
+    background-color: #304253;
+    color: #F4F7F8;
 }
 
 a {
