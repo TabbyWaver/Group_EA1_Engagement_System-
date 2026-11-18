@@ -1,0 +1,631 @@
+$ink: #26272b;
+$muted: #74767d;
+$line: #e2e2de;
+$paper: #f4f5f3;
+$panel: #ffffff;
+$magenta: #e8358d;
+$plum: #5a0b33;
+$wall: #8b8e95;
+
+:host {
+  display: block;
+  height: 100vh;
+  color: $ink;
+  background: $paper;
+  font-size: 13px;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr) 380px;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'top top top'
+    'left stage right';
+  height: 100%;
+}
+
+h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 1px solid $line;
+  background: $panel;
+  border-radius: 5px;
+  padding: 5px 10px;
+  cursor: pointer;
+  &:hover:not(:disabled)
+
+{
+  border-color: #b9bab4;
+}
+
+&:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+&:focus-visible {
+  outline: 2px solid $magenta;
+  outline-offset: 1px;
+}
+
+&.primary {
+  background: $magenta;
+  border-color: $magenta;
+  color: #fff;
+  font-weight: 600;
+}
+
+&.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: $plum;
+  padding: 3px 6px;
+  &:hover:not(:disabled)
+
+{
+  background: rgba($magenta, 0.08);
+}
+
+}
+
+&.icon {
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+  color: $muted;
+  &:hover:not(:disabled)
+
+{
+  color: $ink;
+  background: rgba($ink, 0.06);
+}
+
+}
+}
+
+input[type='number'],
+input[type='date'],
+input.title,
+select {
+  border: 1px solid $line;
+  border-radius: 5px;
+  padding: 4px 6px;
+  background: $panel;
+}
+
+kbd {
+  font-family: inherit;
+  font-size: 10px;
+  color: $muted;
+  border: 1px solid $line;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-left: 4px;
+}
+
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 16px;
+  background: $panel;
+  border-bottom: 1px solid $line;
+  .record
+
+{
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.title {
+  width: 260px;
+}
+
+.status {
+  margin: 0 0 0 auto;
+  color: $muted;
+  max-width: 480px;
+  &.error
+
+{
+  color: #b3261e;
+}
+
+}
+}
+
+
+.panel {
+  background: $panel;
+  overflow-y: auto;
+  padding: 4px 0 16px;
+  &.left
+
+{
+  grid-area: left;
+  border-right: 1px solid $line;
+}
+
+&.right {
+  grid-area: right;
+  border-left: 1px solid $line;
+  display: flex;
+  flex-direction: column;
+}
+
+section {
+  padding: 12px 14px;
+  border-bottom: 1px solid $line;
+  &:last-child
+
+{
+  border-bottom: none;
+}
+
+}
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.note,
+.empty {
+  margin: 0 0 8px;
+  color: $muted;
+  font-size: 12px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  li
+
+{
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+  padding: 2px 4px 2px 8px;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+  &:hover
+
+{
+  background: rgba($ink, 0.04);
+}
+
+&.active {
+  background: rgba($magenta, 0.09);
+  border-left-color: $magenta;
+}
+
+}
+
+.inline {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 4px;
+  padding: 4px 2px;
+  &:focus
+
+{
+  border-color: $line;
+  background: $panel;
+  outline: none;
+}
+
+}
+
+.row-actions {
+  display: flex;
+}
+
+}
+
+.commands .cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 4px;
+  border-radius: 5px;
+  &.active
+
+{
+  background: rgba($magenta, 0.09);
+}
+
+.badge {
+  width: 24px;
+  padding: 3px 0;
+  font-weight: 700;
+  text-align: center;
+  border: none;
+  color: #fff;
+  background: $wall;
+  &.t-M
+
+{
+  background: #c0841a;
+}
+
+&.t-C {
+  background: $plum;
+}
+
+&:disabled {
+  opacity: 1;
+}
+
+}
+
+.coords {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pair {
+  display: inline-flex;
+  gap: 2px;
+  &.ctrl input
+
+{
+  color: $plum;
+  background: rgba($plum, 0.04);
+}
+
+}
+
+input[type='number'] {
+  width: 58px;
+  padding: 3px 4px;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  &::-webkit-inner-spin-button, &::-webkit-outer-spin-button
+
+{
+  -webkit-appearance: none;
+}
+
+}
+}
+
+.stage {
+  grid-area: stage;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid $line;
+  background: $panel;
+  .tools
+
+{
+  display: flex;
+  gap: 2px;
+  background: $paper;
+  border-radius: 6px;
+  padding: 2px;
+  button
+
+{
+  border-color: transparent;
+  background: transparent;
+  &.active
+
+{
+  background: $panel;
+  border-color: $line;
+  box-shadow: inset 0 -2px 0 $magenta;
+  font-weight: 600;
+}
+
+}
+}
+
+.opts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  label
+
+{
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: $muted;
+}
+
+input[type='number'] {
+  width: 54px;
+}
+
+}
+
+.divider {
+  width: 1px;
+  height: 20px;
+  background: $line;
+}
+
+}
+
+.canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: $paper;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  &:active
+
+{
+  cursor: grabbing;
+}
+
+&.tool-line,
+&.tool-curve,
+&.tool-gap {
+  cursor: crosshair;
+}
+
+.grid-minor {
+  fill: none;
+  stroke: #e4e5e1;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.grid-major {
+  fill: none;
+  stroke: #d2d3ce;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.axis {
+  stroke: #b9bab4;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.room {
+  fill: none;
+  stroke: $wall;
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  &.selected
+
+{
+  stroke: $magenta;
+  stroke-width: 4px;
+}
+
+}
+
+.label {
+  fill: $muted;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+  &.selected
+
+{
+  fill: $plum;
+  font-weight: 600;
+}
+
+}
+
+.seg-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14px;
+  vector-effect: non-scaling-stroke;
+}
+
+&.tool-door .seg-hit {
+  cursor: copy;
+  &:hover
+
+{
+  stroke: rgba($magenta, 0.3);
+}
+
+}
+
+&.tool-select .seg-hit:hover {
+  stroke: rgba($ink, 0.07);
+}
+
+.ctrl-line {
+  stroke: $plum;
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.handle {
+  fill: #fff;
+  stroke: $magenta;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  cursor: move;
+  &.jump
+
+{
+  stroke: #c0841a;
+}
+
+&.ctrl {
+  fill: $plum;
+  stroke: #fff;
+}
+
+&.active {
+  fill: $magenta;
+  stroke: #fff;
+}
+
+&.ctrl.active {
+  fill: $magenta;
+}
+
+}
+}
+
+.hint {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: rgba($panel, 0.92);
+  border: 1px solid $line;
+  color: $muted;
+  pointer-events: none;
+}
+
+.preview {
+  app-layout-preview
+
+{
+  display: block;
+  height: 260px;
+  margin-top: 8px;
+}
+
+}
+
+.raw,
+.dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  border: 1px solid $line;
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.field-error {
+  margin: 4px 0 0;
+  color: #b3261e;
+  font-size: 12px;
+}
+
+.output {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 200px;
+  pre
+
+{
+  flex: 1;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  background: $paper;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba($ink, 0.35);
+  z-index: 10;
+}
+
+.dialog {
+  width: min(640px, 92vw);
+  background: $panel;
+  border-radius: 8px;
+  padding: 18px 20px;
+  p
+
+{
+  color: $muted;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+}
+
+@media (max-width: 1200px) {
+  .editor {
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-areas:
+      'top top'
+      'left stage'
+      'right right';
+    grid-template-rows: auto minmax(500px, 1fr) auto;
+    height: auto;
+    min-height: 100%;
+  }
+
+  :host {
+    height: auto;
+  }
+}

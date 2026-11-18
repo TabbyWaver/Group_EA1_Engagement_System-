@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import session from 'express-session';
 import connectPgSimple from "connect-pg-simple";
+import layoutsRouter from './layouts.routes.js';
 
 import bcrypt from 'bcryptjs';// for the password hashing
 
@@ -132,7 +133,7 @@ app.get('/api/events/:name', requireAuth, async (req, res) => {
 });
 
 
-
+app.use('/api/layouts', requireAuth, layoutsRouter(pool));
 
 // for serving
 const webDir = fileURLToPath(new URL('../../web/dist/web/browser', import.meta.url));
