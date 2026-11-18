@@ -68,8 +68,11 @@ button {
     transition: all 0.3s ease;
 }
 
-button:hover {
-    background-color: var(--accent);
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
 }
 
 input {
