@@ -1,7 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
-import { Map } from '../../components/map/map';
 import { List, ListItem } from '../../components/list/list';
 import { HttpClient } from '@angular/common/http';
 
