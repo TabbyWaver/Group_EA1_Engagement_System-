@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 import session from 'express-session';
 import connectPgSimple from "connect-pg-simple";
-import layoutsRouter from './layouts.routes.js';
+import layoutEditorRouter from '../routes/layout-editor.js';
+import eventRouter from '../routes/event.js';
 
 import bcrypt from 'bcryptjs';// for the password hashing
 
@@ -92,48 +93,9 @@ app.post('/api/auth/logout', (req, res) => {
     });
 });
 
-app.get('/api/events', requireAuth, async (req, res) => {
-    try {
-        const { rows: events } = await pool.query(
-            `SELECT e.id, e.name, e.date, ep.permissions
-            FROM events e
-            JOIN eventpermissions ep ON ep.event_id = e.id
-            WHERE ep.user_id = $1
-            ORDER BY e.created_at DESC;`,
-            [req.session.userId]
-        );
+app.use('/api/layouts', requireAuth, layoutEditorRouter(pool));
 
-        res.status(200).json(events);
-    } catch (error) {
-        console.error('Error fetching events:', error);
-        res.status(500).json({ error: 'Failed to fetch events' });
-    }
-});
-
-app.get('/api/events/:name', requireAuth, async (req, res) => {
-    try {
-        const { rows } = await pool.query(
-            `SELECT e.name, e.date, e.rooms, ep.permissions
-             FROM events e
-             JOIN eventpermissions ep ON ep.event_id = e.id
-             WHERE ep.user_id = $1
-               AND LOWER(e.name) = LOWER($2)`,
-            [req.session.userId, req.params.name]
-        );
-
-        if (rows.length === 0) {
-            return res.status(404).json({ error: 'Event not found' });
-        }
-
-        res.status(200).json(rows[0]);
-    } catch (error) {
-        console.error('Error fetching event:', error);
-        res.status(500).json({ error: 'Failed to fetch event' });
-    }
-});
-
-
-app.use('/api/layouts', requireAuth, layoutsRouter(pool));
+app.use('/api/events', requireAuth, eventRouter(pool));
 
 // for serving
 const webDir = fileURLToPath(new URL('../../web/dist/web/browser', import.meta.url));

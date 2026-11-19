@@ -116,7 +116,7 @@ export class Editor implements OnInit, AfterViewInit {
 
   ngOnInit(): void {
     this.loadJson(SAMPLE_LAYOUT, false);
-    this.title = 'AI Takeover Complaint Management Meeting';
+    this.title = 'New Event';
     this.refreshList();
   }
 
