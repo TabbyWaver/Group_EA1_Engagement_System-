@@ -148,33 +148,20 @@ export class Map {
             if (INTERSECTED && !INTERSECTED.parent) INTERSECTED = null; // removed by buildRooms
 
             raycaster.setFromCamera(pointer, camera);
-            const intersects = raycaster.intersectObject(this.building, true);
-
-            if (intersects.length > 0) {
-                if (INTERSECTED !== intersects[0].object) {
-                    var wall_count = 0;
-                    while (intersects[wall_count].object.quaternion.x == 0 && intersects.length > wall_count+1) {
-                        wall_count++;
-                    }
-                    if (intersects[wall_count].object.quaternion.x != 0) {
-                        if (INTERSECTED) INTERSECTED.material.emissive.setHex(INTERSECTED.currentHex);
-                        INTERSECTED = intersects[wall_count].object;
-                        INTERSECTED.currentHex = INTERSECTED.material.emissive.getHex();
-                        INTERSECTED.material.emissive.setHex(0x00FF3F);
-                        if (info) {
-                            info.style.opacity = "1";
-                            info.children[0].textContent = INTERSECTED.name;
-                        }
-                    } else {
-                        if (INTERSECTED) INTERSECTED.material.emissive.setHex(INTERSECTED.currentHex);
-                        INTERSECTED = null;
-                        if (info) info.style.opacity = "0";
-                    }
-                }
-            } else {
+            // Only room surfaces show occupancy data. Walls never turn green on hover.
+            const hit = raycaster.intersectObject(this.building, true)
+                .find(result => result.object.userData['isRoomFloor']);
+            if (hit?.object !== INTERSECTED) {
                 if (INTERSECTED) INTERSECTED.material.emissive.setHex(INTERSECTED.currentHex);
-                INTERSECTED = null;
-                if (info) info.style.opacity = "0";
+                INTERSECTED = hit?.object ?? null;
+                if (INTERSECTED) {
+                    INTERSECTED.currentHex = INTERSECTED.material.emissive.getHex();
+                    INTERSECTED.material.emissive.setHex(0x171717); // slight brightening, not green
+                    if (info) {
+                        info.style.opacity = "1";
+                        info.children[0].textContent = INTERSECTED.name;
+                    }
+                } else if (info) info.style.opacity = "0";
             }
 
             controls.update();
@@ -293,7 +280,7 @@ export class Map {
         this.building.add(mesh);
     }
 
-    private parseSvgPath2(svgpath: string) {
+    private parseSvgPath2(svgpath: string, makeWalls = true) {
         const tokens = svgpath.trim().split(/[\s,]+/);
         const roomShape = new THREE.Shape();
         let i = 0;
@@ -381,8 +368,21 @@ export class Map {
         if (tempPath.length > 0) {
             pointPaths.push(tempPath);
         }
-        for (const p of pointPaths) this.createWallFromPoints2(p);
+        if (makeWalls) for (const p of pointPaths) this.createWallFromPoints2(p);
         return roomShape;
+    }
+
+    private roomFill(room: Room): string {
+        // Each room has its own occupancy and capacity. Existing rooms retain
+        // their original colour until occupancy data is available.
+        if (room.capacity == null || room.occupancy == null || room.capacity <= 0) {
+            return room.color || '#fa3095';
+        }
+        const percent = (room.occupancy / room.capacity) * 100;
+        if (percent === 0) return '#8b96a5'; // Empty
+        if (percent < 70) return '#5DFF00';   // Available
+        if (percent < 90) return '#f1ad3b';   // Busy
+        return '#FF0000';                     // Almost/full/over capacity
     }
 
     private buildRooms(rooms: Room[]) {
@@ -397,13 +397,22 @@ export class Map {
 
         const room_shape_quality = 10;
 
-        for (const room of rooms) {
-            let mesh;
-            mesh = new THREE.Mesh( new THREE.ShapeGeometry( this.parseSvgPath2(room.svgpath), room_shape_quality ), new THREE.MeshStandardMaterial({color: "#fa3095"}) );
+        // Draw independent colored floor areas first, without walls.
+        for (const room of rooms.filter(r => !r.wallsOnly)) {
+            const shape = this.parseSvgPath2(room.svgpath, false);
+            const mesh = new THREE.Mesh(
+                new THREE.ShapeGeometry(shape, room_shape_quality),
+                new THREE.MeshStandardMaterial({color: this.roomFill(room), side: THREE.DoubleSide})
+            );
             mesh.receiveShadow = true;
             mesh.name = room.name;
-            this.building.add( mesh );
-            mesh.rotation.x = -Math.PI/2;
+            mesh.userData['isRoomFloor'] = true;
+            this.building.add(mesh);
+            mesh.rotation.x = -Math.PI / 2;
+        }
+        // One shared outline draws the building walls and door gaps on top.
+        for (const walls of rooms.filter(r => r.wallsOnly)) {
+            this.parseSvgPath2(walls.svgpath, true);
         }
     }
 }
