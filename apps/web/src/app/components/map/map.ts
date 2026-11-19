@@ -399,7 +399,7 @@ export class Map {
 
         for (const room of rooms) {
             let mesh;
-            mesh = new THREE.Mesh( new THREE.ShapeGeometry( this.parseSvgPath2(room.svgpath), room_shape_quality ), new THREE.MeshStandardMaterial({color: "#fa3095"}) );
+            mesh = new THREE.Mesh( new THREE.ShapeGeometry( this.parseSvgPath2(room.svgpath), room_shape_quality ), new THREE.MeshStandardMaterial({color: "#faa230"}) );
             mesh.receiveShadow = true;
             mesh.name = room.name;
             this.building.add( mesh );
