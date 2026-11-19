@@ -1,8 +1,8 @@
 import { Component, inject } from '@angular/core';
-import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { List, ListItem } from '../../components/list/list';
 import { HttpClient } from '@angular/common/http';
+import { Router, RouterLink } from '@angular/router';
 
 import { Observable } from 'rxjs';
 import { OnInit } from '@angular/core';
@@ -19,7 +19,7 @@ interface Event {
 }
 
 @Component({
-    imports: [List, CommonModule],
+    imports: [List, CommonModule, RouterLink],
     selector: 'app-home',
     templateUrl: './home.html',
     styleUrl: './home.css',

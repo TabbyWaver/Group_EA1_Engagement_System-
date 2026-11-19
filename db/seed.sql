@@ -71,9 +71,9 @@ VALUES (
 
 );
 
-INSERT INTO eventpermissions (user_id, event_id) VALUES
-  (2, 1),
-  (1, 2),
-  (1, 1),
-  (3, 3),
-  (3, 1);
+INSERT INTO eventpermissions (user_id, event_id, permissions) VALUES
+  (2, 1, 'view'),
+  (1, 2, 'edit'),
+  (1, 1, 'edit'),
+  (3, 3, 'edit'),
+  (3, 1, 'view');

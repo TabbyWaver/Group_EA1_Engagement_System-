@@ -51,6 +51,7 @@ main > p {
     font-size: 2rem;
     text-align: center;
     margin: 0 0 5px 0;
+    color: #172D46;
 }
 
 /* Email and password fields */

@@ -1,0 +1,231 @@
+<div class="editor">
+  <header class="topbar">
+    <h1>Building layout editor</h1>
+
+    <div class="record">
+      <select [ngModel]="layoutId"
+              (ngModelChange)="loadLayout($event)"
+              [disabled]="!apiOnline"
+              aria-label="Saved layouts">
+        <option [ngValue]="null">New layout</option>
+        <option *ngFor="let l of layouts" [ngValue]="l.id">{{ l.title }} ({{ l.date | slice: 0 : 10 }})</option>
+      </select>
+      <input class="title" [(ngModel)]="title" placeholder="Event title" aria-label="Event title" />
+      <input type="date" [(ngModel)]="date" aria-label="Event date" />
+      <button class="primary" (click)="save()" [disabled]="saving || !apiOnline">
+        {{ saving ? 'Saving…' : layoutId !== null ? 'Save changes' : 'Save as new' }}
+      </button>
+    </div>
+
+    <button (click)="back()">Home</button>
+
+    <p class="status" [class.error]="statusIsError" role="status">{{ status }}</p>
+  </header>
+
+  <aside class="panel left">
+    <section>
+      <div class="section-head">
+        <h2>Floors</h2>
+        <button class="ghost" (click)="addFloor()">Add floor</button>
+      </div>
+      <p class="note">Top floor first.</p>
+      <ul class="list">
+        <li *ngFor="let f of floors; let i = index; trackBy: trackByIndex"
+            [class.active]="i === floorIdx"
+            (click)="selectFloor(i)">
+          <input #floorInput class="inline" [value]="f.key" (change)="renameFloor(i, floorInput)" aria-label="Floor name" />
+          <span class="row-actions">
+            <button class="icon" (click)="moveFloor(i, -1); $event.stopPropagation()" title="Move up" aria-label="Move floor up">↑</button>
+            <button class="icon" (click)="moveFloor(i, 1); $event.stopPropagation()" title="Move down" aria-label="Move floor down">↓</button>
+            <button class="icon" (click)="deleteFloor(i); $event.stopPropagation()" title="Delete floor" aria-label="Delete floor">×</button>
+          </span>
+        </li>
+      </ul>
+    </section>
+
+    <section *ngIf="floor as f">
+      <div class="section-head">
+        <h2>Rooms on {{ f.key }}</h2>
+        <button class="ghost" (click)="addRoom()">Add room</button>
+      </div>
+      <ul class="list">
+        <li *ngFor="let r of f.rooms; let i = index; trackBy: trackByIndex"
+            [class.active]="i === roomIdx"
+            (click)="selectRoom(i)">
+          <input class="inline" [(ngModel)]="r.name" (ngModelChange)="changed()" (focus)="checkpoint()" aria-label="Room name" />
+          <span class="row-actions">
+            <button class="icon" (click)="deleteRoom(i); $event.stopPropagation()" title="Delete room" aria-label="Delete room">×</button>
+          </span>
+        </li>
+      </ul>
+      <p class="empty" *ngIf="!f.rooms.length">No rooms yet. Add one, then click on the grid to draw its walls.</p>
+    </section>
+
+    <section class="commands" *ngIf="room as r">
+      <div class="section-head">
+        <h2>Path of {{ r.name }}</h2>
+      </div>
+      <p class="note">Click a letter to switch between wall (L), curve (C) and opening (M).</p>
+      <div class="cmd"
+           *ngFor="let c of r.commands; let ci = index; trackBy: trackByIndex"
+           [class.active]="ci === selectedCmd"
+           (click)="selectedCmd = ci">
+        <button class="badge"
+                [ngClass]="'t-' + c.type"
+                (click)="cycleType(ci); $event.stopPropagation()"
+                [disabled]="ci === 0 || c.type === 'Z'"
+                [title]="ci === 0 ? 'Every path starts with M' : 'Change type'">
+          {{ c.type }}
+        </button>
+        <span class="coords">
+          <ng-container *ngFor="let p of c.pts; let pi = index; trackBy: trackByIndex">
+            <span class="pair" [class.ctrl]="isControl(c, pi)">
+              <input type="number" [ngModel]="p[0]" (ngModelChange)="setCoord(ci, pi, 0, $event)" (focus)="checkpoint()" aria-label="x" />
+              <input type="number" [ngModel]="p[1]" (ngModelChange)="setCoord(ci, pi, 1, $event)" (focus)="checkpoint()" aria-label="y" />
+            </span>
+          </ng-container>
+        </span>
+        <button class="icon" (click)="deleteCmd(ci); $event.stopPropagation()" title="Delete" aria-label="Delete command">×</button>
+      </div>
+      <p class="empty" *ngIf="!r.commands.length">Empty. Pick the Wall tool and click on the grid.</p>
+    </section>
+  </aside>
+
+
+  <main class="stage">
+    <div class="toolbar">
+      <div class="tools" role="toolbar" aria-label="Drawing tools">
+        <button *ngFor="let t of tools"
+                [class.active]="tool === t.id"
+                (click)="setTool(t.id)"
+                [title]="t.hint">
+          {{ t.label }} <kbd>{{ t.key }}</kbd>
+        </button>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" [(ngModel)]="snap" /> Snap</label>
+        <label>Grid <input type="number" min="1" [(ngModel)]="gridSize" /></label>
+        <label>Door width <input type="number" min="5" [(ngModel)]="doorWidth" /></label>
+        <label title="Shared walls appear in both rooms. When on, dragging a point also moves the identical point in neighbouring rooms.">
+          <input type="checkbox" [(ngModel)]="linkShared" /> Move shared points
+        </label>
+        <span class="divider"></span>
+        <button (click)="undo()" [disabled]="!canUndo" title="Ctrl+Z">Undo</button>
+        <button (click)="redo()" [disabled]="!canRedo" title="Ctrl+Shift+Z">Redo</button>
+        <button (click)="fitView()" title="F">Fit</button>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <svg #canvas
+           class="canvas"
+           [ngClass]="'tool-' + tool"
+           [attr.viewBox]="viewBox"
+           (pointerdown)="onCanvasDown($event)"
+           (pointermove)="onPointerMove($event)"
+           (pointerup)="onPointerUp($event)"
+           (pointercancel)="onPointerUp($event)"
+           (wheel)="onWheel($event)">
+        <defs>
+          <pattern id="le-grid" [attr.width]="gridSize" [attr.height]="gridSize" patternUnits="userSpaceOnUse">
+            <path [attr.d]="'M ' + gridSize + ' 0 L 0 0 0 ' + gridSize" class="grid-minor" />
+          </pattern>
+          <pattern id="le-grid-major" width="100" height="100" patternUnits="userSpaceOnUse">
+            <rect width="100" height="100" fill="url(#le-grid)" />
+            <path d="M 100 0 L 0 0 0 100" class="grid-major" />
+          </pattern>
+        </defs>
+        <rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#le-grid-major)" />
+        <line x1="-20000" y1="0" x2="20000" y2="0" class="axis" />
+        <line x1="0" y1="-20000" x2="0" y2="20000" class="axis" />
+
+
+        <path *ngFor="let d of roomPaths; let ri = index; trackBy: trackByIndex"
+              [attr.d]="d"
+              class="room"
+              [class.selected]="ri === roomIdx"
+              (pointerdown)="onRoomDown($event, ri)" />
+        <text *ngFor="let l of roomLabels; let ri = index; trackBy: trackByIndex"
+              [attr.x]="l.x"
+              [attr.y]="l.y"
+              [attr.font-size]="12 * unit"
+              class="label"
+              [class.selected]="ri === roomIdx">{{ l.name }}</text>
+
+
+        <path *ngFor="let s of segPaths; let si = index; trackBy: trackByIndex"
+              [attr.d]="s"
+              class="seg-hit"
+              (pointerdown)="onSegmentDown($event, si)"
+              (dblclick)="onSegmentDblClick($event, si)" />
+        <line *ngFor="let l of ctrlLines; trackBy: trackByIndex"
+              [attr.x1]="l.x1"
+              [attr.y1]="l.y1"
+              [attr.x2]="l.x2"
+              [attr.y2]="l.y2"
+              class="ctrl-line" />
+        <ng-container *ngIf="room as r">
+          <ng-container *ngFor="let c of r.commands; let ci = index; trackBy: trackByIndex">
+            <circle *ngFor="let p of c.pts; let pi = index; trackBy: trackByIndex"
+                    [attr.cx]="p[0]"
+                    [attr.cy]="p[1]"
+                    [attr.r]="(isControl(c, pi) ? 4 : 5.5) * unit"
+                    class="handle"
+                    [class.ctrl]="isControl(c, pi)"
+                    [class.jump]="c.type === 'M'"
+                    [class.active]="ci === selectedCmd"
+                    (pointerdown)="onHandleDown($event, ci, pi)" />
+          </ng-container>
+        </ng-container>
+      </svg>
+      <p class="hint">{{ toolHint }}</p>
+    </div>
+  </main>
+
+
+  <aside class="panel right">
+    <section class="preview">
+      <h2>3D preview</h2>
+      <app-layout-preview [layout]="previewLayout"
+                          [floorKey]="floor?.key ?? null"
+                          [highlightRoom]="room?.name ?? null"></app-layout-preview>
+    </section>
+
+    <section *ngIf="room">
+      <h2>Room path</h2>
+      <textarea class="raw"
+                rows="4"
+                spellcheck="false"
+                [value]="rawValue"
+                (focus)="checkpoint()"
+                (input)="onRawInput($any($event.target).value)"
+                (blur)="onRawBlur()"
+                aria-label="Raw SVG path for the selected room"></textarea>
+      <p class="field-error" *ngIf="rawError">{{ rawError }}</p>
+    </section>
+
+    <section class="output">
+      <div class="section-head">
+        <h2>Layout JSON</h2>
+        <span>
+          <button class="ghost" (click)="importOpen = true">Import</button>
+          <button class="ghost" (click)="copy('sql')">Copy for SQL</button>
+          <button class="ghost" (click)="copy('json')">Copy</button>
+        </span>
+      </div>
+      <pre>{{ outputJson }}</pre>
+    </section>
+  </aside>
+</div>
+
+<div class="modal" *ngIf="importOpen" (click)="importOpen = false">
+  <div class="dialog" role="dialog" aria-label="Import layout" (click)="$event.stopPropagation()">
+    <h2>Import a layout</h2>
+    <p>Paste layout JSON. The value straight from your SQL file, including the quotes and <code>::jsonb</code>, works too.</p>
+    <textarea rows="12" spellcheck="false" [(ngModel)]="importText"></textarea>
+    <div class="actions">
+      <button class="ghost" (click)="importOpen = false">Cancel</button>
+      <button class="primary" (click)="applyImport()">Import layout</button>
+    </div>
+  </div>
+</div>

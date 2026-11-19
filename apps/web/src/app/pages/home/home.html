@@ -1,10 +1,10 @@
 <main>
-    <h1>Hi, {{ auth.user()?.name }}</h1>
-    <p>Lorem ipsum dolor sit amet consectetur adipisicing elit. Nulla, autem eveniet natus ab earum repudiandae facere voluptas necessitatibus qui iure nihil ipsam animi exercitationem ipsum molestias a, quae corporis dolore?</p>
-    <app-list 
-        *ngIf="events$ | async as items"
-        title="My Events" 
-        [items]="items">
-    </app-list>
-    <button (click)="logout()">Log out</button>
+  <h1>Hi, {{ auth.user()?.name }}</h1>
+  <p>Lorem ipsum dolor sit amet consectetur adipisicing elit. Nulla, autem eveniet natus ab earum repudiandae facere voluptas necessitatibus qui iure nihil ipsam animi exercitationem ipsum molestias a, quae corporis dolore?</p>
+  <app-list *ngIf="events$ | async as items"
+            title="My Events"
+            [items]="items">
+  </app-list>
+  <a routerLink="/editor">Open layout editor</a>
+  <button (click)="logout()">Log out</button>
 </main>

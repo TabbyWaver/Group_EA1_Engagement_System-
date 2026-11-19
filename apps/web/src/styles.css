@@ -4,12 +4,12 @@
 
 @import url('https://fonts.googleapis.com/css?family=Quicksand:700|Quicksand:400');
 :root {
-    --text: rgb(9, 11, 9);
-    --background: rgb(245, 247, 245);
-    --primary: rgb(114, 142, 115);
-    --secondary: rgb(177, 191, 192);
-    --accent: rgb(142, 157, 164);
-}
+    --text: #F4F7F8;
+    --background: #202D3B;
+    --primary: #287C78;
+    --secondary: #526779;
+    --accent: #1F6663;
+} 
 
 * {
     box-sizing: border-box;
@@ -68,20 +68,27 @@ button {
     transition: all 0.3s ease;
 }
 
-button:hover {
-    background-color: var(--accent);
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
 }
 
 input {
     padding: 12px;
-
-    border: 1px solid var(--secondary);
+    border: 1px solid #DCE5E8;
     border-radius: 8px;
-
     font-family: inherit;
-
     width: 100%;
     max-width: 350px;
+
+    background-color: #FFFFFF;
+    color: #172D46;
+}
+
+input::placeholder {
+    color: #64748B;
 }
 
 a {
