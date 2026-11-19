@@ -378,7 +378,7 @@ export class Map {
         if (room.capacity == null || room.occupancy == null || room.capacity <= 0) {
             return room.color || '#fa3095';
         }
-        const percent = (room.occupancy / room.capacity) * 100;
+        const percent = (room.occupancy / room.capacity);
         const red = Math.floor(Math.min(139 + 116 * percent, 255)).toString(16);;
         const green = Math.floor(Math.max(150 - 150*percent, 0)).toString(16);;
         const blue = Math.floor(Math.max(59 - 59*percent, 0)).toString(16);;
