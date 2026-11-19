@@ -3,8 +3,8 @@ $muted: #74767d;
 $line: #e2e2de;
 $paper: #f4f5f3;
 $panel: #ffffff;
-$magenta: #6f8f72;
-$plum: #2f4a35;
+$green: #6f8f72;
+$green-accent: #2f4a35;
 $wall: #8b8e95;
 
 :host {
@@ -64,13 +64,13 @@ button {
 }
 
 &:focus-visible {
-  outline: 2px solid $magenta;
+  outline: 2px solid $green;
   outline-offset: 1px;
 }
 
 &.primary {
-  background: $magenta;
-  border-color: $magenta;
+  background: $green;
+  border-color: $green;
   color: #fff;
   font-weight: 600;
 }
@@ -78,12 +78,12 @@ button {
 &.ghost {
   border-color: transparent;
   background: transparent;
-  color: $plum;
+  color: $green-accent;
   padding: 3px 6px;
   &:hover:not(:disabled)
 
 {
-  background: rgba($magenta, 0.08);
+  background: rgba($green, 0.08);
 }
 
 }
@@ -221,8 +221,8 @@ section {
 }
 
 &.active {
-  background: rgba($magenta, 0.09);
-  border-left-color: $magenta;
+  background: rgba($green, 0.09);
+  border-left-color: $green;
 }
 
 }
@@ -259,7 +259,7 @@ section {
   &.active
 
 {
-  background: rgba($magenta, 0.09);
+  background: rgba($green, 0.09);
 }
 
 .badge {
@@ -277,7 +277,7 @@ section {
 }
 
 &.t-C {
-  background: $plum;
+  background: $green-accent;
 }
 
 &:disabled {
@@ -299,8 +299,8 @@ section {
   &.ctrl input
 
 {
-  color: $plum;
-  background: rgba($plum, 0.04);
+  color: $green-accent;
+  background: rgba($green-accent, 0.04);
 }
 
 }
@@ -352,7 +352,7 @@ input[type='number'] {
 {
   background: $panel;
   border-color: $line;
-  box-shadow: inset 0 -2px 0 $magenta;
+  box-shadow: inset 0 -2px 0 $green;
   font-weight: 600;
 }
 
@@ -443,7 +443,7 @@ input[type='number'] {
   &.selected
 
 {
-  stroke: $magenta;
+  stroke: $green;
   stroke-width: 4px;
 }
 
@@ -457,7 +457,7 @@ input[type='number'] {
   &.selected
 
 {
-  fill: $plum;
+  fill: $green-accent;
   font-weight: 600;
 }
 
@@ -475,7 +475,7 @@ input[type='number'] {
   &:hover
 
 {
-  stroke: rgba($magenta, 0.3);
+  stroke: rgba($green, 0.3);
 }
 
 }
@@ -485,7 +485,7 @@ input[type='number'] {
 }
 
 .ctrl-line {
-  stroke: $plum;
+  stroke: $green-accent;
   stroke-width: 1px;
   stroke-dasharray: 4 3;
   vector-effect: non-scaling-stroke;
@@ -494,7 +494,7 @@ input[type='number'] {
 
 .handle {
   fill: #fff;
-  stroke: $magenta;
+  stroke: $green;
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
   cursor: move;
@@ -505,17 +505,17 @@ input[type='number'] {
 }
 
 &.ctrl {
-  fill: $plum;
+  fill: $green-accent;
   stroke: #fff;
 }
 
 &.active {
-  fill: $magenta;
+  fill: $green;
   stroke: #fff;
 }
 
 &.ctrl.active {
-  fill: $magenta;
+  fill: $green;
 }
 
 }
