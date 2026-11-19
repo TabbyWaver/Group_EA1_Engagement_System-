@@ -100,6 +100,9 @@ export class Editor implements OnInit, AfterViewInit {
   importOpen = false;
   importText = '';
 
+  toast: { text: string; kind: 'saving' | 'saved' | 'error' } | null = null;
+  private toastTimer?: ReturnType<typeof setTimeout>;
+
   private undoStack: string[] = [];
   private redoStack: string[] = [];
   private drag: { refs: PointRef[]; moved: boolean } | null = null;
@@ -217,6 +220,14 @@ export class Editor implements OnInit, AfterViewInit {
     const cmds = this.room?.commands.length ?? 0;
     if (this.selectedCmd !== null && this.selectedCmd >= cmds) this.selectedCmd = null;
   }
+
+  private showToast(text: string, kind: 'saving' | 'saved' | 'error', hideAfterMs?: number): void {
+  clearTimeout(this.toastTimer);
+  this.toast = { text, kind };
+  if (hideAfterMs) {
+    this.toastTimer = setTimeout(() => (this.toast = null), hideAfterMs);
+  }
+}
 
 
 
@@ -655,23 +666,24 @@ export class Editor implements OnInit, AfterViewInit {
   }
 
   save(): void {
-    if (!this.title.trim()) return this.setStatus('Give the layout a title before saving', true);
-    const input = { title: this.title.trim(), date: this.date, layout: floorsToJson(this.floors, this.precision) };
-    this.saving = true;
-    const req = this.layoutId !== null ? this.api.update(this.layoutId, input) : this.api.create(input);
-    req.subscribe({
-      next: (rec) => {
-        this.saving = false;
-        this.layoutId = rec.id;
-        this.setStatus(`Saved "${rec.title}"`);
-        this.refreshList();
-      },
-      error: (e) => {
-        this.saving = false;
-        this.setStatus(`Couldn't save: ${this.errMsg(e)}`, true);
-      },
-    });
-  }
+  if (!this.title.trim()) return this.setStatus('Give the layout a title before saving', true);
+  const input = { title: this.title.trim(), date: this.date, layout: floorsToJson(this.floors, this.precision) };
+  this.saving = true;
+  this.showToast('Saving...', 'saving');
+  const req = this.layoutId !== null ? this.api.update(this.layoutId, input) : this.api.create(input);
+  req.subscribe({
+    next: (rec) => {
+      this.saving = false;
+      this.layoutId = rec.id;
+      this.showToast('Saved!', 'saved', 3000);
+      this.refreshList();
+    },
+    error: (e) => {
+      this.saving = false;
+      this.showToast(`Couldn't save: ${this.errMsg(e)}`, 'error', 6000);
+    },
+  });
+}
 
   private errMsg(e: any): string {
     return e?.error?.error ?? e?.message ?? 'unknown error';

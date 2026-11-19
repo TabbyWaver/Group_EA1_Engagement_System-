@@ -501,3 +501,48 @@ kbd {
     height: auto;
   }
 }
+
+
+.toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 10px 18px;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  animation: toast-drop 0.25s ease-out;
+}
+
+.toast-saving {
+  background: #5b5f66;
+}
+
+.toast-saved {
+  background: #2f4a35;
+}
+
+.toast-error {
+  background: #b3261e;
+}
+
+@keyframes toast-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}

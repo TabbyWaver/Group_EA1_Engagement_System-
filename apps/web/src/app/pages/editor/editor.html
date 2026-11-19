@@ -229,3 +229,7 @@
     </div>
   </div>
 </div>
+
+<div class="toast" *ngIf="toast" [ngClass]="'toast-' + toast.kind" role="status" aria-live="polite">
+  {{ toast.text }}
+</div>
