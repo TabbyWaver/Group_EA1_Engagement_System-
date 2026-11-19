@@ -60,7 +60,7 @@ const CAN_EDIT = `EXISTS (
 
 const FIELDS = `e.id::int AS id, e.name AS title, e.date AS date`;
 
-export default function layoutsRouter(pool) {
+export default function layoutEditorRouter(pool) {
     const router = express.Router();
 
     router.get('/', async (req, res) => {
