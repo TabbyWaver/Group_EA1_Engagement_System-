@@ -379,10 +379,10 @@ export class Map {
             return room.color || '#fa3095';
         }
         const percent = (room.occupancy / room.capacity) * 100;
-        if (percent === 0) return '#8b96a5'; // Empty
-        if (percent < 70) return '#5DFF00';   // Available
-        if (percent < 90) return '#f1ad3b';   // Busy
-        return '#FF0000';                     // Almost/full/over capacity
+        const red = Math.floor(Math.min(139 + 116 * percent, 255)).toString(16);;
+        const green = Math.floor(Math.max(150 - 150*percent, 0)).toString(16);;
+        const blue = Math.floor(Math.max(59 - 59*percent, 0)).toString(16);;
+        return '#'+red+green+blue;                     // Almost/full/over capacity
     }
 
     private buildRooms(rooms: Room[]) {
