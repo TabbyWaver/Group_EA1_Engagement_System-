@@ -42,7 +42,7 @@ interface PointRef {
   standalone: true,
   imports: [CommonModule, FormsModule, LayoutPreviewComponent],
   templateUrl: './editor.html',
-  styleUrls: ['./editor.scss'], 
+  styleUrls: ['./editor.css'], 
 })
 export class Editor implements OnInit, AfterViewInit {
   @ViewChild('canvas', { static: true }) canvasRef!: ElementRef<SVGSVGElement>;
