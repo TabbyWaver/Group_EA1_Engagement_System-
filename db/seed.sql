@@ -1,7 +1,7 @@
 INSERT INTO users (email, password_hash, name) VALUES
-  ('sam.main@northumbria.ac.uk', '$2b$12$ww.enVlONiFPNRGMqgLGfeXAgDa1JMHlXuUnRdTwCJK7D4U4vQdHW', 'Sam Secratary'),
-  ('a', '$2b$12$ww.enVlONiFPNRGMqgLGfeXAgDa1JMHlXuUnRdTwCJK7D4U4vQdHW', 'Sam Secratary'),
-  ('bob@example.com',   '$2b$12$ww.enVlONiFPNRGMqgLGfeXAgDa1JMHlXuUnRdTwCJK7D4U4vQdHW', 'Bob');
+  ('sam.main@northumbria.ac.uk', '$2b$12$WMIUsZx6eeszfxBqB2RVT.Ec4fg75pbDqnubmValEkiZZW0AnDtV2', 'Sam Secratary'),
+  ('a', '$2b$12$WMIUsZx6eeszfxBqB2RVT.Ec4fg75pbDqnubmValEkiZZW0AnDtV2', 'Sam Secratary'),
+  ('bob@example.com',   '$2b$12$WMIUsZx6eeszfxBqB2RVT.Ec4fg75pbDqnubmValEkiZZW0AnDtV2', 'Bob');
 
 INSERT INTO events (name, date, rooms)
 VALUES (
