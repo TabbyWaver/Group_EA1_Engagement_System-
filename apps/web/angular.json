@@ -23,6 +23,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "**/*",
+                "input": "public/3d/draco/gltf",
+                "output": "draco"
               }
             ],
             "styles": [

@@ -3,6 +3,7 @@ import { computed, effect, signal } from '@angular/core';
 import * as THREE from 'three';
 import Stats from 'three/addons/libs/stats.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { Floors, Room } from '../../models/events';
 import { Selector } from '../selector/selector';
@@ -214,9 +215,22 @@ export class Map {
         });
 
         // add chair
-        new GLTFLoader().load('library-chair.glb', (gltf) => {
+        const dracoLoader = new DRACOLoader();
+        dracoLoader.setDecoderPath('/draco/'); // leading slash, same reason as before
+
+        const gltfLoader = new GLTFLoader();
+        gltfLoader.setDRACOLoader(dracoLoader);
+
+        gltfLoader.load('/3d/library-chair.glb', (gltf) => {
             const obj = gltf.scene;
-            obj.scale.setScalar(0.0);
+            obj.position.set(100,11.5,100);
+            obj.scale.setScalar(25);
+            obj.traverse((child) => {
+                if ((child as THREE.Mesh).isMesh) {
+                    child.castShadow = true;
+                    //child.receiveShadow = true;
+                }
+            });
             scene.add(obj);
         });
     }
