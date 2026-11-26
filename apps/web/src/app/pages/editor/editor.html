@@ -15,6 +15,7 @@
       <button class="primary" (click)="save()" [disabled]="saving || !apiOnline">
         {{ saving ? 'Saving…' : layoutId !== null ? 'Save changes' : 'Save as new' }}
       </button>
+      <button (click)="deleteLayout()" [disabled]="layoutId === null || !apiOnline">Delete event</button>
     </div>
 
     <button (click)="back()">Home</button>

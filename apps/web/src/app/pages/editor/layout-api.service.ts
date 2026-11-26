@@ -40,4 +40,9 @@ export class LayoutApiService {
   update(id: number, input: LayoutInput): Observable<LayoutRecord> {
     return this.http.put<LayoutRecord>(`${this.base}/${id}`, input);
   }
+
+  delete(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/${id}`);
+  }
+
 }
