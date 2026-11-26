@@ -16,7 +16,7 @@ export const routes: Routes = [
     { path: 'home', component: Home, canActivate: [authGuard] },
     { path: 'editor', component: Editor, canActivate: [authGuard] },
     { path: 'event/:name', component: Event, canActivate: [authGuard] }, // lazy load cos three js is HUUUUGGGGEEEE
-    { path: 'demo-occupancy', component: OccupancyDemo, canActivate: [authGuard] },
+    { path: 'demo-occupancy/:name', component: OccupancyDemo, canActivate: [authGuard] },
     { path: 'lost', component: Lost },
     { path: '**', redirectTo: 'lost' },
 ];

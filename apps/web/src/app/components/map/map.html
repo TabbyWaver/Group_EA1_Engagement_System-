@@ -1,14 +1,5 @@
 <div class="control-container">
-    <div class="map-floor-control">
-        @for (floor of floorNames(); track floor) {
-            <div
-                [class.selecter]="floor === currentFloor()"
-                (click)="switchFloor(floor)"
-            >
-                {{ floor }} floor
-            </div>
-        }
-    </div>
+    <app-selector [items]="floorNames()" [onSelect]="handleFloorSelect" />
 </div>
 
 <canvas #threeCanvas></canvas>
@@ -17,7 +8,9 @@
         <div>▶</div>
         <div>||</div>
         <div>00:00</div>
-        <input type="range" min="0" max="100" value="0" class="bar" />
+        <input type="range" min="0" max="100" class="bar"
+            [value]="progress()"
+            (input)="onScrub($event)" />
     </div>
 </div>
 

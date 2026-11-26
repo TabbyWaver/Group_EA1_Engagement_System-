@@ -1,0 +1,10 @@
+<div class="selector-holder">
+    @for (i of items(); track i) {
+        <div
+            [class.selecter]="i === selected()"
+            (click)="select(i)"
+        >
+            {{ i }}
+        </div>
+    }
+</div>

@@ -1,23 +1,25 @@
-<section class="demo-shell">
-  <header>
-    <h1>Connected venue occupancy demo</h1>
-    <p>Based on your hand-drawn plan: connected walls, doorway gaps, central hall, and individually colored rooms. Three independent floors use the same example layout. No database or login required.</p>
-  </header>
-  <app-map [floors]="floors()" />
-  <div class="demo-controls">
-    <h2>Adjust occupancy by room</h2>
-    <p>The floor buttons on the map switch the visible floor. Choose the same floor here to edit its room counts.</p>
-    <nav aria-label="Choose floor to edit">
-      @for (floor of floorNames; track floor) {
-        <button type="button" [class.selected]="floor === activeFloor()" (click)="activeFloor.set(floor)">{{ floor }} floor</button>
-      }
-    </nav>
-    @for (room of currentRooms(); track room.name) {
-      <label class="room-row">
-        <span>{{ room.name }} <small>Capacity: {{ room.capacity }}</small></span>
-        <input type="number" min="0" [value]="room.occupancy" (input)="changeCount(room.name, $any($event.target).value)" />
-      </label>
+<main>
+    <h1>Event: {{ name() }}</h1>
+
+    @if (event.isLoading()) {
+        <p>Loading…</p>
+    } @else if (event.value(); as e) {
+        <p>{{ e.date }}</p>
+        <app-map [floors]="e.rooms" /><!--e.rooms-->
+        <!--<div class="demo-controls">
+            <h2>Adjust occupancy by room</h2>
+            <p>The floor buttons on the map switch the visible floor. Choose the same floor here to edit its room counts.</p>
+            <app-selector [items]="floors()" [onSelect]="handleFloorSelect" />
+            @for (room of currentRooms(); track room.name) {
+                <label class="room-row">
+                    <span>{{ room.name }} <small>Capacity: {{ room.capacity }}</small></span>
+                    <input type="number" min="0" [value]="room.occupancy" (input)="changeCount(room.name, $any($event.target).value)" />
+                </label>
+            }
+            <p class="hint">Gray = empty; bright green = 1-69%; amber = 70-89%; bright red = 90%+. Counts are simulated; changes are not saved.</p>
+        </div>-->
+    } @else if (event.error()) {
+        <p>Couldn't load this event.</p>
     }
-    <p class="hint">Gray = empty; bright green = 1–69%; amber = 70–89%; bright red = 90%+. Counts are simulated; changes are not saved.</p>
-  </div>
-</section>
+    <button (click)="back()">Home</button>
+</main>

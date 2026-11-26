@@ -1,20 +1,36 @@
-import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, viewChild, input } from '@angular/core';
+import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, viewChild, input, untracked } from '@angular/core';
 import { computed, effect, signal } from '@angular/core';
 import * as THREE from 'three';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import Stats from 'three/addons/libs/stats.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { Floors, Room } from '../../models/events';
+import { Selector } from '../selector/selector';
 
 type Point = {x: number; y: number};
 
+const GREEN = new THREE.Color('#2ecc40');
+const RED   = new THREE.Color('#ff2020');
+
+// t = 0 → green, t = 1 → red. Writes into `target` to avoid allocating per frame.
+function colourAt(t: number, target = new THREE.Color()) {
+    return target.copy(GREEN).lerpHSL(RED, t);
+}
+
 @Component({
-    imports: [],
+    imports: [Selector],
     selector: 'app-map',
     styleUrl: './map.css',
     templateUrl: './map.html',
 })
 export class Map {
+    progress = signal(0); // 0–100, driven by the slider
+
+    onScrub(event: Event) {
+        this.progress.set((event.target as HTMLInputElement).valueAsNumber);
+    }
+
     private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('threeCanvas');
     private destroyRef = inject(DestroyRef);
     private ngZone = inject(NgZone);
@@ -46,11 +62,17 @@ export class Map {
             const rooms = this.floors()[this.currentFloor()] ?? [];
             if (this.ready()) this.buildRooms(rooms);
         });
+
+        effect(() => {
+            const t = this.progress() / 100;
+            if (!this.ready()) return;
+            for (const mesh of this.roomMeshes) colourAt(t, mesh.material.color);
+        });
     }
 
-    switchFloor(floor: string): void {
+    handleFloorSelect = (floor: string) => {
         this.selectedFloor.set(floor);
-    }
+    };
 
     private init() {
         const scale = {x: 1, y: 0.8}
@@ -62,11 +84,12 @@ export class Map {
         canvas.style.marginLeft = 50-50*scale.x + "vw";
         canvas.style.width = 100*scale.x + '%';
 
-        camera = new THREE.PerspectiveCamera( 60, window.innerWidth*scale.x / (window.innerHeight*scale.y), 1, 1000 );
+        camera = new THREE.PerspectiveCamera( 60, window.innerWidth*scale.x / (window.innerHeight*scale.y), 1, 2000 );
         camera.position.set( 0, 650, -200 );
 
         scene = new THREE.Scene();
         scene.background = new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background'));
+        scene.fog = new THREE.Fog(  new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background')), 800, 2000 );
 
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
         renderer.setPixelRatio(window.devicePixelRatio);// maybe change with scale.x and .y
@@ -76,6 +99,7 @@ export class Map {
 
         // stats
         stats = new Stats();
+        document.getElementById("info-box")?.appendChild( stats.dom );
 
         // ray caster
         raycaster = new THREE.Raycaster();
@@ -107,7 +131,7 @@ export class Map {
 
         controls.maxPolarAngle = Math.PI / 2;
 
-        controls.enableZoom = false;
+        controls.enableZoom = true;
 
         // building
         scene.add(this.building);
@@ -188,6 +212,13 @@ export class Map {
             canvas.removeEventListener('pointerleave', onPointerLeave);
             observer.disconnect();
             renderer.dispose();
+        });
+
+        // add chair
+        new GLTFLoader().load('library-chair.glb', (gltf) => {
+            const obj = gltf.scene;
+            obj.scale.setScalar(0.0);
+            scene.add(obj);
         });
     }
 
@@ -376,14 +407,16 @@ export class Map {
         // Each room has its own occupancy and capacity. Existing rooms retain
         // their original colour until occupancy data is available.
         if (room.capacity == null || room.occupancy == null || room.capacity <= 0) {
-            return room.color || '#fa3095';
+            return '#fa3095';
         }
         const percent = (room.occupancy / room.capacity);
-        const red = Math.floor(Math.min(139 + 116 * percent, 255)).toString(16);;
-        const green = Math.floor(Math.max(150 - 150*percent, 0)).toString(16);;
-        const blue = Math.floor(Math.max(59 - 59*percent, 0)).toString(16);;
-        return '#'+red+green+blue;                     // Almost/full/over capacity
+        const red = Math.floor(Math.min(139 + 116 * percent, 255)).toString(16);
+        const green = Math.floor(Math.max(150 - 150*percent, 0)).toString(16);
+        const blue = Math.floor(Math.max(59 - 59*percent, 0)).toString(16);
+        return '#'+red+green+blue;
     }
+
+    private roomMeshes: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshStandardMaterial>[] = [];
 
     private buildRooms(rooms: Room[]) {
         // Free the previous floor's GPU resources
@@ -397,18 +430,21 @@ export class Map {
 
         const room_shape_quality = 10;
 
+        this.roomMeshes = [];
+        const t = untracked(this.progress) / 100;
+
         for (const room of rooms) {
-            let mesh;
-            mesh = new THREE.Mesh( new THREE.ShapeGeometry( this.parseSvgPath2(room.svgpath), room_shape_quality ), new THREE.MeshStandardMaterial({color: "#faa230"}) );
+            const shape = this.parseSvgPath2(room.svgpath);
+            const mesh = new THREE.Mesh(
+                new THREE.ShapeGeometry(shape, room_shape_quality),
+                new THREE.MeshStandardMaterial({ color: colourAt(t), side: THREE.DoubleSide })
+            );
             mesh.receiveShadow = true;
             mesh.name = room.name;
             mesh.userData['isRoomFloor'] = true;
-            this.building.add(mesh);
             mesh.rotation.x = -Math.PI / 2;
-        }
-        // One shared outline draws the building walls and door gaps on top.
-        for (const walls of rooms.filter(r => r.wallsOnly)) {
-            this.parseSvgPath2(walls.svgpath, true);
+            this.building.add(mesh);
+            this.roomMeshes.push(mesh);
         }
     }
 }
