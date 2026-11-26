@@ -19,8 +19,7 @@ CREATE TABLE events (
     host_id       BIGINT       REFERENCES users(id),
     event_type    VARCHAR(100),
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT rooms_is_array CHECK (jsonb_typeof(rooms) = 'object')
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE eventpermissions (
