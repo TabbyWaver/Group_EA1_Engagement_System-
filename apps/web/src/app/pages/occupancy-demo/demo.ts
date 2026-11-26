@@ -3,13 +3,11 @@ import { Router } from '@angular/router';
 import { httpResource } from '@angular/common/http';
 import { EventDetails } from '../../models/events';
 import { Map } from '../../components/map/map';
-import { Selector } from '../../components/selector/selector';
-import { Floors, Room } from '../../models/events';
 
 /** This is a frontend-only, independently testable floor-plan demo. */
 @Component({
     selector: 'app-occupancy-demo',
-    imports: [Map, Selector],
+    imports: [Map],
     templateUrl: './demo.html',
     styleUrl: './demo.css',
 })
