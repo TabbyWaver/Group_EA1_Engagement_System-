@@ -6,3 +6,6 @@ see https://blog.zohowebstatic.com/sites/zblogs/images/backstage/03_expo_3d_floo
 
 ## To make mobile app
 https://capacitorjs.com/solution/angular
+
+## For furniture
+https://threejsassets.com/assets/basking-alligator
