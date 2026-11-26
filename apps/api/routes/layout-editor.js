@@ -5,6 +5,8 @@ const EDIT_PERMISSIONS = ['edit'];
 
 const CREATOR_PERMISSION = 'edit';
 
+const DELETE_PERMISSIONS = ['edit'];
+
 
 const PATH_CHARS = /^[MLCZHVmlczhv0-9eE.,+\-\s]*$/;
 
@@ -168,6 +170,33 @@ export default function layoutEditorRouter(pool) {
         } catch (error) {
             console.error('Error updating layout:', error);
             res.status(500).json({ error: 'Failed to update layout' });
+        }
+    });
+
+    router.delete('/:id', async (req, res) => {
+        const id = parseId(req.params.id);
+        if (!id) return res.status(400).json({ error: 'Invalid id' });
+
+        const client = await pool.connect();
+        try {
+            const allowed = await client.query(
+                `SELECT 1 FROM eventpermissions
+                 WHERE event_id = $1 AND user_id = $2 AND permissions = ANY($3)`,
+                [id, req.session.userId, DELETE_PERMISSIONS]
+            );
+            if (!allowed.rows.length) return res.status(404).json({ error: 'Layout not found' });
+
+            await client.query('BEGIN');
+            await client.query('DELETE FROM eventpermissions WHERE event_id = $1', [id]);
+            await client.query('DELETE FROM events WHERE id = $1', [id]);
+            await client.query('COMMIT');
+            res.status(204).end();
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            console.error('Error deleting layout:', error);
+            res.status(500).json({ error: 'Failed to delete layout' });
+        } finally {
+            client.release();
         }
     });
 

@@ -315,6 +315,19 @@ export class Editor implements OnInit, AfterViewInit {
     this.changed();
   }
 
+  deleteLayout(): void {
+  if (this.layoutId === null) return;
+  if (!confirm(`Permanently delete "${this.title}"? This can't be undone.`)) return;
+  this.api.delete(this.layoutId).subscribe({
+    next: () => {
+      this.layoutId = null;
+      this.showToast('Event deleted', 'saved', 3000);
+      this.refreshList();
+    },
+    error: (e) => this.showToast(`Couldn't delete: ${this.errMsg(e)}`, 'error', 6000),
+  });
+}
+
 
 
   setCoord(ci: number, pi: number, axis: 0 | 1, value: number | null): void {
