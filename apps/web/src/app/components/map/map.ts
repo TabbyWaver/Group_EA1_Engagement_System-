@@ -1,7 +1,6 @@
 import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, viewChild, input, untracked } from '@angular/core';
 import { computed, effect, signal } from '@angular/core';
 import * as THREE from 'three';
-import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import Stats from 'three/addons/libs/stats.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
