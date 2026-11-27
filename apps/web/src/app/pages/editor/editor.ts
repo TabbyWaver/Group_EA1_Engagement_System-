@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, HostListener, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, HostListener, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -108,6 +108,7 @@ export class Editor implements OnInit, AfterViewInit {
   private drag: { refs: PointRef[]; moved: boolean } | null = null;
   private pan: { sx: number; sy: number; vx: number; vy: number } | null = null;
   private statusTimer?: ReturnType<typeof setTimeout>;
+  private cdr = inject(ChangeDetectorRef);
 
   constructor(private api: LayoutApiService, private router: Router) {}
 
@@ -185,6 +186,7 @@ export class Editor implements OnInit, AfterViewInit {
     this.ctrlLines = room ? controlLines(room.commands) : [];
     this.previewLayout = floorsToJson(this.floors, this.precision);
     this.outputJson = formatLayoutJson(this.previewLayout);
+    this.cdr.markForCheck();
   }
 
 
@@ -224,8 +226,12 @@ export class Editor implements OnInit, AfterViewInit {
   private showToast(text: string, kind: 'saving' | 'saved' | 'error', hideAfterMs?: number): void {
   clearTimeout(this.toastTimer);
   this.toast = { text, kind };
+  this.cdr.markForCheck();
   if (hideAfterMs) {
-    this.toastTimer = setTimeout(() => (this.toast = null), hideAfterMs);
+    this.toastTimer = setTimeout(() => {
+      this.toast = null;
+      this.cdr.markForCheck();
+    }, hideAfterMs);
   }
 }
 
@@ -654,6 +660,7 @@ export class Editor implements OnInit, AfterViewInit {
       next: (rows) => {
         this.layouts = rows;
         this.apiOnline = true;
+        this.cdr.markForCheck();
       },
       error: () => {
         this.apiOnline = false;
@@ -705,7 +712,11 @@ export class Editor implements OnInit, AfterViewInit {
   setStatus(msg: string, isError = false): void {
     this.status = msg;
     this.statusIsError = isError;
+    this.cdr.markForCheck();
     clearTimeout(this.statusTimer);
-    this.statusTimer = setTimeout(() => (this.status = ''), isError ? 8000 : 4000);
+    this.statusTimer = setTimeout(() => {
+      this.status = '';
+      this.cdr.markForCheck();
+    }, isError ? 8000 : 4000);
   }
 }
