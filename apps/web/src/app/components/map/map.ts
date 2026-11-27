@@ -38,6 +38,12 @@ export interface Room {
     shape: string; // SVG path data (was `svgpath`)
     max_occupancy: number;
     permissions: Permissions;
+    occupancy: OccupancyReading[];
+}
+
+export interface OccupancyReading {
+    time: string;               // ISO timestamp, e.g. 2026-11-27T12:00:00.000Z
+    population: string | number; // API currently sends a string, e.g. "24"
 }
 
 /** GET /api/events/[eventId]/floors */
@@ -51,9 +57,52 @@ export interface Floor {
 const GREEN = new THREE.Color('#2ecc40');
 const RED   = new THREE.Color('#ff2020');
 
+const GREY  = new THREE.Color('#9e9e9e'); // no data
+
 // t = 0 → green, t = 1 → red. Writes into `target` to avoid allocating per frame.
 function colourAt(t: number, target = new THREE.Color()) {
     return target.copy(GREEN).lerpHSL(RED, t);
+}
+
+/** [epochMs, population] pairs, sorted by time ascending */
+type Series = [number, number][];
+
+// Parse the API's readings once per room load, so scrubbing never parses dates
+function toSeries(readings: OccupancyReading[] | null | undefined): Series {
+    const series: Series = [];
+    for (const r of readings ?? []) {
+        const t = Date.parse(r.time);
+        const p = Number(r.population);
+        if (!Number.isNaN(t) && Number.isFinite(p)) series.push([t, p]);
+    }
+    return series.sort((a, b) => a[0] - b[0]);
+}
+
+// Last population at or before `t` (binary search), or null if there's no earlier reading
+function populationAt(series: Series, t: number): number | null {
+    let lo = 0, hi = series.length - 1, found = -1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (series[mid][0] <= t) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return found === -1 ? null : series[found][1];
+}
+
+type RoomMesh = {
+    mesh: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshStandardMaterial>;
+    series: Series;
+    maxOccupancy: number;
+};
+
+// Colour one room for time `t`; grey if there's no time, no reading yet or no capacity
+function paintRoom(room: RoomMesh, t: number | null) {
+    const target = room.mesh.material.color;
+    const pop = t == null ? null : populationAt(room.series, t);
+    if (pop == null || !(room.maxOccupancy > 0)) {
+        target.copy(GREY);
+        return;
+    }
+    colourAt(Math.min(pop / room.maxOccupancy, 1), target); // over capacity stays red
 }
 
 @Component({
@@ -92,16 +141,16 @@ export class Map {
     // Slider value: minutes since the event started. Resets to 0 when the event changes.
     offsetMinutes = linkedSignal({ source: this.event_id, computation: () => 0 });
 
-    // 0–1 through the event, used for room colouring
-    progress = computed(() => {
-        const d = this.durationMinutes();
-        return d > 0 ? Math.min(this.offsetMinutes() / d, 1) : 0;
+    // The moment the slider points at, in epoch ms (null until the event has loaded)
+    private currentMs = computed(() => {
+        const start = this.startMs();
+        return start == null ? null : start + this.offsetMinutes() * 60_000;
     });
 
-    // The moment the slider points at (null until the event has loaded)
+    // Same moment as a Date, for the DatePipe in the template
     currentTime = computed(() => {
-        const start = this.startMs();
-        return start == null ? null : new Date(start + this.offsetMinutes() * 60_000);
+        const ms = this.currentMs();
+        return ms == null ? null : new Date(ms);
     });
 
     onScrub(event: Event) {
@@ -155,9 +204,9 @@ export class Map {
         });
 
         effect(() => {
-            const t = this.progress();
+            const now = this.currentMs();
             if (!this.ready()) return;
-            for (const mesh of this.roomMeshes) colourAt(t, mesh.material.color);
+            for (const room of this.roomMeshes) paintRoom(room, now);
         });
     }
 
@@ -513,7 +562,7 @@ export class Map {
         return roomShape;
     }
 
-    private roomMeshes: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshStandardMaterial>[] = [];
+    private roomMeshes: RoomMesh[] = [];
 
     private buildRooms(rooms: Room[]) {
         // Free the previous floor's GPU resources
@@ -528,7 +577,7 @@ export class Map {
         const room_shape_quality = 10;
 
         this.roomMeshes = [];
-        const t = untracked(this.progress);
+        const now = untracked(this.currentMs);
 
         for (const room of rooms) {
             // One malformed shape shouldn't blank the whole floor
@@ -542,16 +591,22 @@ export class Map {
 
             const mesh = new THREE.Mesh(
                 new THREE.ShapeGeometry(shape, room_shape_quality),
-                new THREE.MeshStandardMaterial({ color: colourAt(t), side: THREE.DoubleSide })
+                new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })
             );
             mesh.receiveShadow = true;
             mesh.name = room.name;
             mesh.userData['isRoomFloor'] = true;
             mesh.userData['roomId'] = room.id;
-            mesh.userData['maxOccupancy'] = room.max_occupancy;
             mesh.rotation.x = -Math.PI / 2;
             this.building.add(mesh);
-            this.roomMeshes.push(mesh);
+
+            const entry: RoomMesh = {
+                mesh,
+                series: toSeries(room.occupancy),
+                maxOccupancy: room.max_occupancy,
+            };
+            paintRoom(entry, now); // correct colour immediately, before the slider moves
+            this.roomMeshes.push(entry);
         }
     }
 }

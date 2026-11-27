@@ -53,6 +53,16 @@ export default function floorsRouter(pool) {
                 [req.session.userId, req.params.id]
             );
 
+            for (const r of rooms) {
+                const { rows: occupancyRows } = await pool.query(
+                    `SELECT a.time, a.population
+                    FROM attendance a
+                    WHERE a.room_id = $1;`,
+                    [r.id]
+                );
+                r.occupancy = occupancyRows;
+            }
+
             res.status(200).json(rooms);
         } catch (error) {
             console.error('Error fetching rooms:', error);
