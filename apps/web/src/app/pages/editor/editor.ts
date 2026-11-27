@@ -668,7 +668,7 @@ export class Editor implements OnInit, AfterViewInit {
     this.api.get(id).subscribe({
       next: (rec: LayoutRecord) => {
         this.title = rec.title;
-        this.date = String(rec.date).slice(0, 10);
+        this.date = String(rec.date);
         this.loadJson(rec.layout);
         this.undoStack = [];
         this.redoStack = [];
