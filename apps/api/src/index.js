@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url';
 import session from 'express-session';
 import connectPgSimple from "connect-pg-simple";
 import layoutEditorRouter from '../routes/layout-editor.js';
-import eventRouter from '../routes/event.js';
-
-import bcrypt from 'bcryptjs';// for the password hashing
+import eventsRouter from '../routes/events.js';
+import floorsRouter from '../routes/floors.js';
+import roomsRouter from '../routes/rooms.js';
+import { authenticationRouterOpen, authenticationRouterClosed } from '../routes/authentication.js';
 
 import 'dotenv/config';
 import express from 'express';
@@ -52,50 +53,14 @@ app.get('/api/health', async (req, res) => {
     res.json({ status: 'ok', db: rows[0].ok === 1 });
 });
 
-app.post('/api/auth/login', async (req, res) => {
-    pg.types.setTypeParser(20, Number);
-    const { email, password } = req.body ?? {};
-    if (!email || !password) {
-        return res.status(400).json({ error: 'Email and password are required' });
-    }
-    const { rows } = await pool.query(
-        'SELECT id, email, name, password_hash FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
-        [email]
-    );
-    const user = rows[0];
-    const valid = user && await bcrypt.compare(password, user.password_hash);
-    if (!valid) {
-        return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    // New session ID on login prevents session fixation attacks
-    await new Promise((resolve, reject) =>
-        req.session.regenerate(err => (err ? reject(err) : resolve()))
-    );
-    req.session.userId = user.id;
-
-    res.json({ id: user.id, email: user.email, name: user.name });
-});
-
-app.get('/api/auth/me', requireAuth, async (req, res) => {
-    const { rows } = await pool.query(
-        'SELECT id, email, name FROM users WHERE id = $1',
-        [req.session.userId]
-    );
-    if (!rows[0]) return res.status(401).json({ error: 'Not logged in' });
-    res.json(rows[0]);
-});
-
-app.post('/api/auth/logout', (req, res) => {
-    req.session.destroy(() => {
-        res.clearCookie('connect.sid');
-        res.sendStatus(204);
-    });
-});
+app.use('/api/auth', authenticationRouterOpen(pool));
+app.use('/api/auth', requireAuth, authenticationRouterClosed(pool));
 
 app.use('/api/layouts', requireAuth, layoutEditorRouter(pool));
 
-app.use('/api/events', requireAuth, eventRouter(pool));
+app.use('/api/events', requireAuth, eventsRouter(pool));
+app.use('/api/floors', requireAuth, floorsRouter(pool));
+app.use('/api/rooms', requireAuth, roomsRouter(pool));
 
 // for serving
 const webDir = fileURLToPath(new URL('../../web/dist/web/browser', import.meta.url));

@@ -7,13 +7,17 @@
     <div class="map-timeline-control">
         <div>▶</div>
         <div>||</div>
-        <div>00:00</div>
-        <input type="range" min="0" max="100" class="bar"
-            [value]="progress()"
+        <div>{{ (currentTime() | date:'dd/MM/yyyy') ?? '--/--/----' }}</div>
+        <div>{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
+        <!-- [max] must come before [value], or the browser clamps value to the default max of 100 -->
+        <input type="range" min="0" step="1" class="bar"
+            [max]="durationMinutes()"
+            [value]="offsetMinutes()"
+            [disabled]="!currentTime()"
             (input)="onScrub($event)" />
     </div>
 </div>
 
 <div id="info-box">
-    <p>KILL ALL HUMANS</p>
+    <p>Holder</p>
 </div>

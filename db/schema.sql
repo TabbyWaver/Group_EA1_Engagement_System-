@@ -1,12 +1,11 @@
-DROP TABLE IF EXISTS eventpermissions, events, users CASCADE;
+DROP TABLE IF EXISTS eventpermissions, events, users, floors, rooms, activities, attendance CASCADE;
 
 CREATE TABLE users (
     id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     email         VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     name          VARCHAR(100) NOT NULL,
-    created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- MySQL's utf8mb4_unicode_ci made the email check case-insensitive; this keeps that behaviour
@@ -17,9 +16,10 @@ CREATE TABLE events (
     name          VARCHAR(100) NOT NULL,
     date_and_time VARCHAR(100) NOT NULL,
     host_id       BIGINT       REFERENCES users(id),
+    start_time    TIMESTAMPTZ  NOT NULL,
+    end_time      TIMESTAMPTZ  NOT NULL,
     event_type    VARCHAR(100),
-    created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE eventpermissions (
@@ -31,7 +31,7 @@ CREATE TABLE eventpermissions (
 
 CREATE TABLE floors (
     id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name          VARCHAR(10)  NOT NULL,
+    name          VARCHAR(50)  NOT NULL,
     event_id      BIGINT       NOT NULL REFERENCES events(id)
 );
 
@@ -47,30 +47,14 @@ CREATE TABLE activities (
     id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name          VARCHAR(50)  NOT NULL,
     room_id       BIGINT       NOT NULL REFERENCES rooms(id),
-    host_id       BIGINT       NOT NULL REFERENCES users(id),
+    host_id       BIGINT       REFERENCES users(id),
     start_time    TIMESTAMPTZ  NOT NULL,
     end_time      TIMESTAMPTZ  NOT NULL
 );
 
-CREATE TABLE attendees (
+CREATE TABLE attendance (
     id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     room_id       BIGINT       NOT NULL REFERENCES rooms(id),
+    population    BIGINT       NOT NULL,
     time          TIMESTAMPTZ  NOT NULL
 );
-
--- Postgres has no ON UPDATE CURRENT_TIMESTAMP, so a trigger does the same job
-CREATE OR REPLACE FUNCTION set_updated_at()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = CURRENT_TIMESTAMP;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER users_set_updated_at
-    BEFORE UPDATE ON users
-    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
-CREATE TRIGGER events_set_updated_at
-    BEFORE UPDATE ON events
-    FOR EACH ROW EXECUTE FUNCTION set_updated_at();

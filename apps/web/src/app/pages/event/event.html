@@ -1,11 +1,11 @@
 <main>
-    <h1>Event: {{ name() }}</h1>
-
     @if (event.isLoading()) {
         <p>Loading…</p>
     } @else if (event.value(); as e) {
-        <p>{{ e.date }}</p>
-        <app-map [floors]="e.rooms" />
+        <h1>Event: {{ e.name }}</h1>
+        <p>{{ e.date_and_time }}</p>
+        <p>Permission level: {{ e.permissions }}</p>
+        <app-map [event_id]="event_id()" />
     } @else if (event.error()) {
         <p>Couldn't load this event.</p>
     }

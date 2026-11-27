@@ -13,10 +13,10 @@ import { EventDetails } from '../../models/events';
 export class Event {
     private router = inject(Router);
 
-    name = input.required<string>();// pre decoded
+    event_id = input.required<number>();// pre decoded
 
     event = httpResource<EventDetails>(
-        () => `/api/events/${encodeURIComponent(this.name())}`
+        () => `/api/events/${encodeURIComponent(this.event_id())}`
     );
 
     back() {

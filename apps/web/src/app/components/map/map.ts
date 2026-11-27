@@ -1,14 +1,52 @@
 import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, viewChild, input, untracked } from '@angular/core';
-import { computed, effect, signal } from '@angular/core';
+import { computed, effect, linkedSignal, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { httpResource } from '@angular/common/http';
 import * as THREE from 'three';
 import Stats from 'three/addons/libs/stats.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
-import { Floors, Room } from '../../models/events';
 import { Selector } from '../selector/selector';
 
 type Point = {x: number; y: number};
+
+// ---- API models -----------------------------------------------------------
+// Adjust Permissions to whatever shape your API actually returns.
+type Permissions = string[];
+
+/** GET /api/events/[eventId] (only the fields the map uses) */
+export interface EventInfo {
+    id: number;
+    start_time: string; // ISO timestamp
+    end_time: string;   // ISO timestamp
+}
+
+/** GET /api/rooms/[roomId]/activities */
+export interface Activity {
+    id: number;
+    name: string;
+    start_time: string; // ISO timestamp
+    end_time: string;   // ISO timestamp
+    permissions: Permissions;
+}
+
+/** GET /api/floors/[floorId]/rooms */
+export interface Room {
+    id: number;
+    name: string;
+    shape: string; // SVG path data (was `svgpath`)
+    max_occupancy: number;
+    permissions: Permissions;
+}
+
+/** GET /api/events/[eventId]/floors */
+export interface Floor {
+    id: number;
+    name: string;
+    permissions: Permissions;
+}
+// ---------------------------------------------------------------------------
 
 const GREEN = new THREE.Color('#2ecc40');
 const RED   = new THREE.Color('#ff2020');
@@ -19,37 +57,90 @@ function colourAt(t: number, target = new THREE.Color()) {
 }
 
 @Component({
-    imports: [Selector],
+    imports: [Selector, DatePipe],
     selector: 'app-map',
     styleUrl: './map.css',
     templateUrl: './map.html',
 })
 export class Map {
-    progress = signal(0); // 0–100, driven by the slider
-
-    onScrub(event: Event) {
-        this.progress.set((event.target as HTMLInputElement).valueAsNumber);
-    }
-
     private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('threeCanvas');
     private destroyRef = inject(DestroyRef);
     private ngZone = inject(NgZone);
 
-    floors = input<Floors>({});
+    event_id = input<number>();
 
-    private floorOrder = ['ground', 'first', 'second'];
-    floorNames = computed(() =>
-        Object.keys(this.floors()).sort((a, b) => {
-            const ia = this.floorOrder.indexOf(a), ib = this.floorOrder.indexOf(b);
-            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-        })
-    );
-
-    private selectedFloor = signal<string | null>(null);
-    currentFloor = computed(() => {
-        const sel = this.selectedFloor();
-        return sel && this.floorNames().includes(sel) ? sel : this.floorNames()[0];
+    // ---- Timeline -------------------------------------------------------------
+    event = httpResource<EventInfo>(() => {
+        const id = this.event_id();
+        return id == null ? undefined : `/api/events/${encodeURIComponent(id)}`;
     });
+
+    private startMs = computed(() => {
+        if (!this.event.hasValue()) return null;
+        const ms = Date.parse(this.event.value().start_time);
+        return Number.isNaN(ms) ? null : ms;
+    });
+
+    // Slider max: length of the event in whole minutes
+    durationMinutes = computed(() => {
+        const start = this.startMs();
+        if (start == null || !this.event.hasValue()) return 0;
+        const end = Date.parse(this.event.value().end_time);
+        return Number.isNaN(end) ? 0 : Math.max(0, Math.round((end - start) / 60_000));
+    });
+
+    // Slider value: minutes since the event started. Resets to 0 when the event changes.
+    offsetMinutes = linkedSignal({ source: this.event_id, computation: () => 0 });
+
+    // 0–1 through the event, used for room colouring
+    progress = computed(() => {
+        const d = this.durationMinutes();
+        return d > 0 ? Math.min(this.offsetMinutes() / d, 1) : 0;
+    });
+
+    // The moment the slider points at (null until the event has loaded)
+    currentTime = computed(() => {
+        const start = this.startMs();
+        return start == null ? null : new Date(start + this.offsetMinutes() * 60_000);
+    });
+
+    onScrub(event: Event) {
+        this.offsetMinutes.set((event.target as HTMLInputElement).valueAsNumber);
+    }
+    // -------------------------------------------------------------------------
+
+    // ---- Data loading: event → floors → rooms → (hovered room) activities ----
+    // Returning `undefined` from the request function means "don't fetch yet".
+
+    floors = httpResource<Floor[]>(() => {
+        const id = this.event_id();
+        return id == null ? undefined : `/api/events/${encodeURIComponent(id)}/floors`;
+    });
+
+    // Floors in the order the API returns them
+    floorList = computed(() => this.floors.hasValue() ? this.floors.value() : []);
+
+    // Kept so the existing Selector binding in the template still works
+    floorNames = computed(() => this.floorList().map(f => f.name));
+
+    private selectedFloorId = signal<number | null>(null);
+    currentFloor = computed<Floor | undefined>(() => {
+        const floors = this.floorList();
+        return floors.find(f => f.id === this.selectedFloorId()) ?? floors[0];
+    });
+
+    rooms = httpResource<Room[]>(() => {
+        const floor = this.currentFloor();
+        return floor ? `/api/floors/${encodeURIComponent(floor.id)}/rooms` : undefined;
+    });
+
+    private hoveredRoomId = signal<number | null>(null);
+    // Activities for the room under the pointer; use in the template for the info box.
+    activities = httpResource<Activity[]>(() => {
+        const id = this.hoveredRoomId();
+        return id == null ? undefined : `/api/rooms/${encodeURIComponent(id)}/activities`;
+    });
+    // -------------------------------------------------------------------------
 
     private building = new THREE.Group();
     private ready = signal(false);
@@ -57,21 +148,23 @@ export class Map {
     constructor() {
         afterNextRender(() => this.ngZone.runOutsideAngular(() => this.init()));
 
-        // Rebuild whenever the data or floor changes (and once the scene exists)
+        // Rebuild whenever the room list changes (and once the scene exists)
         effect(() => {
-            const rooms = this.floors()[this.currentFloor()] ?? [];
+            const rooms = this.rooms.hasValue() ? this.rooms.value() : [];
             if (this.ready()) this.buildRooms(rooms);
         });
 
         effect(() => {
-            const t = this.progress() / 100;
+            const t = this.progress();
             if (!this.ready()) return;
             for (const mesh of this.roomMeshes) colourAt(t, mesh.material.color);
         });
     }
 
-    handleFloorSelect = (floor: string) => {
-        this.selectedFloor.set(floor);
+    // Selector still emits a floor name; map it back to the floor's id
+    handleFloorSelect = (name: string) => {
+        const floor = this.floorList().find(f => f.name === name);
+        this.selectedFloorId.set(floor?.id ?? null);
     };
 
     private init() {
@@ -178,6 +271,10 @@ export class Map {
             if (hit?.object !== INTERSECTED) {
                 if (INTERSECTED) INTERSECTED.material.emissive.setHex(INTERSECTED.currentHex);
                 INTERSECTED = hit?.object ?? null;
+
+                // Drives the activities resource (only fires when the hovered room changes)
+                this.hoveredRoomId.set(INTERSECTED?.userData['roomId'] ?? null);
+
                 if (INTERSECTED) {
                     INTERSECTED.currentHex = INTERSECTED.material.emissive.getHex();
                     INTERSECTED.material.emissive.setHex(0x171717); // slight brightening, not green
@@ -416,38 +513,33 @@ export class Map {
         return roomShape;
     }
 
-    private roomFill(room: Room): string {
-        // Each room has its own occupancy and capacity. Existing rooms retain
-        // their original colour until occupancy data is available.
-        if (room.capacity == null || room.occupancy == null || room.capacity <= 0) {
-            return '#fa3095';
-        }
-        const percent = (room.occupancy / room.capacity);
-        const red = Math.floor(Math.min(139 + 116 * percent, 255)).toString(16);
-        const green = Math.floor(Math.max(150 - 150*percent, 0)).toString(16);
-        const blue = Math.floor(Math.max(59 - 59*percent, 0)).toString(16);
-        return '#'+red+green+blue;
-    }
-
     private roomMeshes: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshStandardMaterial>[] = [];
 
     private buildRooms(rooms: Room[]) {
         // Free the previous floor's GPU resources
         this.building.traverse(obj => {
-        if (obj instanceof THREE.Mesh) {
-            obj.geometry.dispose();
-            obj.material.dispose();
-        }
+            if (obj instanceof THREE.Mesh) {
+                obj.geometry.dispose();
+                obj.material.dispose();
+            }
         });
         this.building.clear();
 
         const room_shape_quality = 10;
 
         this.roomMeshes = [];
-        const t = untracked(this.progress) / 100;
+        const t = untracked(this.progress);
 
         for (const room of rooms) {
-            const shape = this.parseSvgPath2(room.svgpath);
+            // One malformed shape shouldn't blank the whole floor
+            let shape: THREE.Shape;
+            try {
+                shape = this.parseSvgPath2(room.shape);
+            } catch (err) {
+                console.warn(`Skipping room "${room.name}" (id ${room.id}): invalid shape`, err);
+                continue;
+            }
+
             const mesh = new THREE.Mesh(
                 new THREE.ShapeGeometry(shape, room_shape_quality),
                 new THREE.MeshStandardMaterial({ color: colourAt(t), side: THREE.DoubleSide })
@@ -455,6 +547,8 @@ export class Map {
             mesh.receiveShadow = true;
             mesh.name = room.name;
             mesh.userData['isRoomFloor'] = true;
+            mesh.userData['roomId'] = room.id;
+            mesh.userData['maxOccupancy'] = room.max_occupancy;
             mesh.rotation.x = -Math.PI / 2;
             this.building.add(mesh);
             this.roomMeshes.push(mesh);

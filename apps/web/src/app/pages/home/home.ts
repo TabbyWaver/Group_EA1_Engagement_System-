@@ -13,8 +13,10 @@ import { color } from 'three/src/nodes/tsl/TSLCore.js';
 
 
 interface Event {
+    id: string;
     name: string;
-    date: string;
+    date_and_time: string;
+    permissions: string;
     url: string;
 }
 
@@ -34,7 +36,7 @@ export class Home {
 
     ngOnInit() {
         this.events$ = this.http.get<Event[]>('/api/events').pipe(
-            map(events => events.map(e => ({ title: e.name, description: e.date, url: "/event/" + encodeURIComponent(e.name), colour: "red" })))
+            map(events => events.map(e => ({ title: e.name, description: e.date_and_time, permissions: e.permissions, url: "/event/" + encodeURIComponent(e.id), colour: "red" })))
         );
     }
 

@@ -11,7 +11,7 @@ export interface EventDetails {
     id: number;
     name: string;
     url: string | null;
-    date: string | null;
+    date_and_time: string | null;
     rooms: Floors;
     permissions: string;
 }
