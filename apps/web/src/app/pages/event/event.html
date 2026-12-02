@@ -1,13 +1,34 @@
-<main>
-    @if (event.isLoading()) {
-        <p>Loading…</p>
-    } @else if (event.value(); as e) {
-        <h1>Event: {{ e.name }}</h1>
-        <p>{{ e.date_and_time }}</p>
-        <p>Permission level: {{ e.permissions }}</p>
-        <app-map [event_id]="event_id()" />
-    } @else if (event.error()) {
-        <p>Couldn't load this event.</p>
-    }
-    <button (click)="back()">Home</button>
+<main class="event-page">
+  @if (event.isLoading()) {
+    <p>Loading event...</p>
+  } @else if (event.value(); as e) {
+    <header class="event-header">
+      <a class="back-link" routerLink="/home">
+        ← Back to events
+      </a>
+
+      <h1>{{ e.name }}</h1>
+
+      <div class="event-details">
+        <span>{{ e.date_and_time }}</span>
+        <span>Permission: {{ e.permissions }}</span>
+      </div>
+    </header>
+
+    <section class="venue-section">
+      <h2>Venue Overview</h2>
+      <p>Explore the venue layout and occupancy across floors.</p>
+
+      <app-map [event_id]="event_id()" />
+    </section>
+
+    <section class="analytics-section">
+      <h2>Attendance Analytics</h2>
+      <p>Demonstration using simulated occupancy data.</p>
+
+      <app-occupancy-chart [room]="mockRoom" />
+    </section>
+  } @else if (event.error()) {
+    <p>Couldn't load this event.</p>
+  }
 </main>
