@@ -1,34 +1,58 @@
-<main class="event-page">
-  @if (event.isLoading()) {
-    <p>Loading event...</p>
-  } @else if (event.value(); as e) {
-    <header class="event-header">
-      <a class="back-link" routerLink="/home">
-        ← Back to events
-      </a>
+<main>
+    @if (event.isLoading()) {
+    <p>Loading…</p>
+    } @else if (event.value(); as e) {
+    <h1>Event: {{ e.name }}</h1>
+    <p>{{ e.date_and_time }}</p>
+    <p>Permission level: {{ e.permissions }}</p>
 
-      <h1>{{ e.name }}</h1>
-
-      <div class="event-details">
-        <span>{{ e.date_and_time }}</span>
-        <span>Permission: {{ e.permissions }}</span>
-      </div>
-    </header>
-
-    <section class="venue-section">
-      <h2>Venue Overview</h2>
-      <p>Explore the venue layout and occupancy across floors.</p>
-
-      <app-map [event_id]="event_id()" />
-    </section>
+    <app-map [event_id]="event_id()" />
 
     <section class="analytics-section">
-      <h2>Attendance Analytics</h2>
-      <p>Demonstration using simulated occupancy data.</p>
+        <h2>Attendance Analytics</h2>
 
-      <app-occupancy-chart [room]="mockRoom" />
+        @if (floors.isLoading()) {
+        <p>Loading floors...</p>
+        } @else if (floors.error()) {
+        <p>Couldn't load the floors.</p>
+        } @else if (floors.value()?.length) {
+        <div class="analytics-controls">
+            <label>
+                Floor
+                <select #floorSelect [value]="currentFloor()?.id ?? ''" (change)="selectFloor(floorSelect.value)">
+                    @for (floor of floors.value() ?? []; track floor.id) {
+                    <option [value]="floor.id">{{ floor.name }}</option>
+                    }
+                </select>
+            </label>
+
+            <label>
+                Room
+                <select #roomSelect [value]="currentRoom()?.id ?? ''" (change)="selectRoom(roomSelect.value)"
+                    [disabled]="rooms.isLoading() || !rooms.value()?.length">
+                    @for (room of rooms.value() ?? []; track room.id) {
+                    <option [value]="room.id">{{ room.name }}</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        @if (rooms.isLoading()) {
+        <p>Loading room occupancy...</p>
+        } @else if (rooms.error()) {
+        <p>Couldn't load occupancy data.</p>
+        } @else if (currentRoom(); as room) {
+        <app-occupancy-chart [room]="room" />
+        } @else {
+        <p>No rooms available.</p>
+        }
+        } @else {
+        <p>No floors available.</p>
+        }
     </section>
-  } @else if (event.error()) {
+    } @else if (event.error()) {
     <p>Couldn't load this event.</p>
-  }
+    }
+
+    <button (click)="back()">Home</button>
 </main>

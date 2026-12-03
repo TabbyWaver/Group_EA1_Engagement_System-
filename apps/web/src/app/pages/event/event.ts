@@ -1,10 +1,9 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { httpResource } from '@angular/common/http';
 
-import { Map } from '../../components/map/map';
+import { Map, Floor, Room } from '../../components/map/map';
 import { OccupancyChart } from '../../components/analytics/occupancy-chart';
-import { mockAnalyticsRoom } from '../../components/analytics/analytics.mock';
 import { EventDetails } from '../../models/events';
 
 @Component({
@@ -22,8 +21,46 @@ export class Event {
     () => `/api/events/${encodeURIComponent(this.event_id())}`
   );
 
-  // Temporary mock data for testing the chart.
-  mockRoom = mockAnalyticsRoom;
+  // Retrieve the floors belonging to this event.
+  floors = httpResource<Floor[]>(
+    () => `/api/events/${encodeURIComponent(this.event_id())}/floors`
+  );
+
+  selectedFloorId = signal<number | null>(null);
+
+  currentFloor = computed(() => {
+    const floors = this.floors.value() ?? [];
+
+    return floors.find(f => f.id === this.selectedFloorId())
+      ?? floors[0];
+  });
+
+  // Retrieve rooms and historical occupancy for the selected floor.
+  rooms = httpResource<Room[]>(() => {
+    const floor = this.currentFloor();
+
+    return floor
+      ? `/api/floors/${encodeURIComponent(floor.id)}/rooms`
+      : undefined;
+  });
+
+  selectedRoomId = signal<number | null>(null);
+
+  currentRoom = computed(() => {
+    const rooms = this.rooms.value() ?? [];
+
+    return rooms.find(r => r.id === this.selectedRoomId())
+      ?? rooms[0];
+  });
+
+  selectFloor(value: string) {
+    this.selectedFloorId.set(Number(value));
+    this.selectedRoomId.set(null);
+  }
+
+  selectRoom(value: string) {
+    this.selectedRoomId.set(Number(value));
+  }
 
   back() {
     this.router.navigate(['/home']);
