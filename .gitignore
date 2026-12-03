@@ -8,3 +8,4 @@ dist/
 whatIdid.sh
 /.vs
 db.ini
+__pycache__
