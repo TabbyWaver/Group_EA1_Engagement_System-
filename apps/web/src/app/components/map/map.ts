@@ -193,6 +193,7 @@ export class Map {
 
     private building = new THREE.Group();
     private ready = signal(false);
+    private fitBuildingToView?: () => void;
 
     constructor() {
         afterNextRender(() => this.ngZone.runOutsideAngular(() => this.init()));
@@ -217,7 +218,7 @@ export class Map {
     };
 
     private init() {
-        const scale = {x: 1, y: 0.8}
+        const scale = {x: 1, y: 0.55}
 
         //init
         let camera, scene, renderer, raycaster, controls, stats;
@@ -227,7 +228,7 @@ export class Map {
         canvas.style.width = 100*scale.x + '%';
 
         camera = new THREE.PerspectiveCamera( 60, window.innerWidth*scale.x / (window.innerHeight*scale.y), 1, 2000 );
-        camera.position.set( 0, 650, -200 );
+        camera.position.set( 0, 400, -120 );
 
         scene = new THREE.Scene();
         scene.background = new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background'));
@@ -273,7 +274,59 @@ export class Map {
 
         controls.maxPolarAngle = Math.PI / 2;
 
-        controls.enableZoom = true;
+        controls.enableZoom = false;
+        
+        this.fitBuildingToView = () => {
+            if (this.building.children.length === 0) return;
+
+            const bounds = new THREE.Box3().setFromObject(this.building);
+            if (bounds.isEmpty()) return;
+
+            const center = bounds.getCenter(new THREE.Vector3());
+            const size = bounds.getSize(new THREE.Vector3());
+
+            // Maintain a slightly angled, mostly top-down view.
+            const direction = new THREE.Vector3(0, 400, -120).normalize();
+
+            // Calculate the visible width and height at the chosen angle.
+            const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+            const horizontalFov = 2 * Math.atan(
+                Math.tan(verticalFov / 2) * camera.aspect
+            );
+
+            // Building footprint in world coordinates.
+            const footprintWidth = Math.max(size.x, 1);
+            const footprintDepth = Math.max(size.z, 1);
+
+            // Account for the camera's viewing angle.
+            const projectedHeight =
+                footprintDepth * Math.abs(direction.y) +
+                size.y * Math.abs(direction.z);
+
+            const distanceForWidth =
+                (footprintWidth / 2) / Math.tan(horizontalFov / 2);
+
+            const distanceForHeight =
+                (Math.max(projectedHeight, 1) / 2) /
+                Math.tan(verticalFov / 2);
+
+            // 20% padding around the building.
+            const distance = Math.max(
+                distanceForWidth,
+                distanceForHeight,
+                50
+            ) * 1.2;
+
+            controls.target.copy(center);
+            camera.position.copy(center).addScaledVector(direction, distance);
+
+            controls.maxDistance = Math.max(700, distance * 2);
+            camera.far = Math.max(2000, distance + 1000);
+            camera.updateProjectionMatrix();
+
+            camera.lookAt(center);
+            controls.update();
+        };
 
         // building
         scene.add(this.building);
@@ -367,7 +420,7 @@ export class Map {
         const gltfLoader = new GLTFLoader();
         gltfLoader.setDRACOLoader(dracoLoader);
 
-        gltfLoader.load('/3d/chair.glb', (gltf) => {
+        gltfLoader.load('/3d/alligator.glb', (gltf) => {
             const obj = gltf.scene;
             obj.position.set(100,9.5,100);
             obj.scale.setScalar(25);
@@ -608,5 +661,7 @@ export class Map {
             paintRoom(entry, now); // correct colour immediately, before the slider moves
             this.roomMeshes.push(entry);
         }
+        this.fitBuildingToView?.();
+
     }
 }
