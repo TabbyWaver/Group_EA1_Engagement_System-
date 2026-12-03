@@ -367,7 +367,7 @@ export class Map {
         const gltfLoader = new GLTFLoader();
         gltfLoader.setDRACOLoader(dracoLoader);
 
-        gltfLoader.load('/3d/chair.glb', (gltf) => {
+        gltfLoader.load('/3d/alligator.glb', (gltf) => {
             const obj = gltf.scene;
             obj.position.set(100,9.5,100);
             obj.scale.setScalar(25);
