@@ -19,7 +19,6 @@ canvas {
 .map-timeline-control {
     width: 80%;
     background-color: var(--secondary);
-    height: 30px;
     display: flex;
     flex-direction: row;
     justify-content: start;
@@ -27,10 +26,11 @@ canvas {
     padding: 20px;
     align-items: center;
     border-radius: 20px;
+    flex-wrap: wrap;
 
     & input[type="range"] {
         accent-color: var(--primary);
-        width: 100%;
+        width: 75%;
         max-width: none;
     }
 }
