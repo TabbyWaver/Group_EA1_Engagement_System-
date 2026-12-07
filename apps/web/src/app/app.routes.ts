@@ -12,9 +12,9 @@ export const routes: Routes = [
     { path: '', redirectTo: 'login', pathMatch: 'full' },
     { path: 'login', component: Login, canActivate: [guestGuard] },
     { path: 'resetPassword', component: ResetPassword, canActivate: [guestGuard] },
-    { path: 'home', component: Home, canActivate: [authGuard] },
-    { path: 'editor', component: Editor, canActivate: [authGuard] },
-    { path: 'event/:event_id', component: Event, canActivate: [authGuard] }, // lazy load cos three js is HUUUUGGGGEEEE
+    { path: 'home', component: Home, canActivate: [guestGuard] },
+    { path: 'editor', component: Editor, canActivate: [guestGuard] },
+    { path: 'event/:event_id', component: Event, canActivate: [guestGuard] }, // lazy load cos three js is HUUUUGGGGEEEE
     { path: 'lost', component: Lost },
     { path: '**', redirectTo: 'lost' },
 ];
