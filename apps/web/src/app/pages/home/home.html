@@ -1,56 +1,104 @@
-<main class="dashboard">
-  <header class="dashboard-header">
-    <div class="brand">
-      <span class="brand-icon">EA1</span>
-      <div class="brand-text">
-        <strong>Engagement System</strong>
-        <span>Event Management</span>
+<div class="page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" routerLink="/home" aria-label="EA1 Engagement System home">
+        <span class="brand-icon" aria-hidden="true">EA1</span>
+        <span class="brand-text">
+          <strong>Engagement System</strong>
+          <span>Event Management</span>
+        </span>
+      </a>
+
+      <div class="topbar-actions">
+        @if (auth.user()?.name; as name) {
+          <span class="user-chip">
+            <span class="avatar" aria-hidden="true">{{ name.charAt(0) }}</span>
+            <span class="user-name">{{ name }}</span>
+          </span>
+        }
+        <button class="btn btn-ghost" type="button" (click)="logout()">
+          Log out
+        </button>
       </div>
     </div>
-
-    <button
-      class="logout-button"
-      type="button"
-      (click)="logout()">
-      Log out
-    </button>
   </header>
 
-  <section class="welcome">
-    <div class="welcome-copy">
-      <span class="eyebrow">YOUR WORKSPACE</span>
-
-      <h1>Welcome back, {{ auth.user()?.name }}</h1>
-
-      <p>
-        Manage your events, explore venue layouts and monitor attendance from one place.
-      </p>
-    </div>
-
-    <a class="editor-button" routerLink="/editor">
-      Open Layout Editor
-      <span aria-hidden="true">↗</span>
-    </a>
-  </section>
-
-  <section class="events-section">
-    <div class="section-heading">
-      <div>
-        <span class="eyebrow">EVENT MANAGEMENT</span>
-        <h2>Your events</h2>
-        <p>Select an event to explore its venue and analytics.</p>
+  <main class="dashboard">
+    <section class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow">Your workspace</span>
+        <h1>Welcome back{{ auth.user()?.name ? ', ' + auth.user()?.name : '' }}</h1>
+        <p>Manage your events, explore venue layouts and monitor attendance from one place.</p>
       </div>
-    </div>
 
-    <div class="events-container">
-      <app-list
-        *ngIf="events$ | async as items"
-        [items]="items">
-      </app-list>
-    </div>
-  </section>
+      <a class="btn btn-primary" routerLink="/editor">
+        Open Layout Editor
+        <span aria-hidden="true">↗</span>
+      </a>
+    </section>
 
-  <footer class="dashboard-footer">
-    EA1 Engagement System &#169; 2027
+    <section class="quick-actions" aria-label="Quick actions">
+      <a class="action-card" routerLink="/editor">
+        <span class="action-icon" aria-hidden="true">▦</span>
+        <span class="action-text">
+          <strong>Design a venue</strong>
+          <span>Draw rooms and floors in the layout editor.</span>
+        </span>
+      </a>
+
+      <a class="action-card" href="#events">
+        <span class="action-icon" aria-hidden="true">◷</span>
+        <span class="action-text">
+          <strong>Browse events</strong>
+          <span>Open an event to see its venue map.</span>
+        </span>
+      </a>
+
+      <a class="action-card" href="#events">
+        <span class="action-icon" aria-hidden="true">◔</span>
+        <span class="action-text">
+          <strong>Check attendance</strong>
+          <span>Occupancy analytics live on each event page.</span>
+        </span>
+      </a>
+    </section>
+
+    <section class="panel" id="events" aria-labelledby="events-title">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Event management</span>
+          <h2 id="events-title">Your events</h2>
+          <p>Select an event to explore its venue and analytics.</p>
+        </div>
+
+        @if (events$ | async; as items) {
+          <span class="count-badge">{{ items.length }} {{ items.length === 1 ? 'event' : 'events' }}</span>
+        }
+      </div>
+
+      <div class="panel-body">
+        @if (events$ | async; as items) {
+          @if (items.length > 0) {
+            <app-list [items]="items" />
+          } @else {
+            <div class="empty-state">
+              <span class="empty-icon" aria-hidden="true">◷</span>
+              <strong>No events yet</strong>
+              <p>Events you have access to will appear here.</p>
+            </div>
+          }
+        } @else {
+          <div class="skeleton-list" aria-busy="true" aria-label="Loading events">
+            <span class="skeleton"></span>
+            <span class="skeleton"></span>
+            <span class="skeleton"></span>
+          </div>
+        }
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">EA1 Engagement System &#169; 2027</div>
   </footer>
-</main>
+</div>
