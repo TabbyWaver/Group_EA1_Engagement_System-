@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { Selector } from '../selector/selector';
+import { FormsModule } from '@angular/forms';
 
 type Point = {x: number; y: number};
 
@@ -106,7 +107,7 @@ function paintRoom(room: RoomMesh, t: number | null) {
 }
 
 @Component({
-    imports: [Selector, DatePipe],
+    imports: [Selector, DatePipe, FormsModule], // Add FormsModule here
     selector: 'app-map',
     styleUrl: './map.css',
     templateUrl: './map.html',
@@ -138,8 +139,11 @@ export class Map {
         return Number.isNaN(end) ? 0 : Math.max(0, Math.round((end - start) / 60_000));
     });
 
-    // Slider value: minutes since the event started. Resets to 0 when the event changes.
-    offsetMinutes = linkedSignal({ source: this.event_id, computation: () => 0 });
+    offsetMinutes = linkedSignal({
+        source: this.event_id,
+        computation: () => 0,
+    });
+
 
     // The moment the slider points at, in epoch ms (null until the event has loaded)
     private currentMs = computed(() => {
@@ -153,9 +157,28 @@ export class Map {
         return ms == null ? null : new Date(ms);
     });
 
-    onScrub(event: Event) {
-        this.offsetMinutes.set((event.target as HTMLInputElement).valueAsNumber);
+    isLoopRunning = false;
+    loopInterval: any;
+
+    // Function to start the loop
+    playitnowIdareyou() {
+        if (this.isLoopRunning) return;
+        this.isLoopRunning = true;
+        this.loopInterval = setInterval(() => {
+            const next = Math.min(this.offsetMinutes() + 1, this.durationMinutes());
+            this.offsetMinutes.set(next);
+            if (next >= this.durationMinutes()) this.stopitnowIdareyou();
+        }, 10);
     }
+
+    // Function to stop the loop
+    stopitnowIdareyou() {
+        if (!this.isLoopRunning) return;
+
+        clearInterval(this.loopInterval);
+        this.isLoopRunning = false;
+        console.log('Loop stopped.');
+    };
     // -------------------------------------------------------------------------
 
     // ---- Data loading: event → floors → rooms → (hovered room) activities ----
@@ -209,6 +232,8 @@ export class Map {
             if (!this.ready()) return;
             for (const room of this.roomMeshes) paintRoom(room, now);
         });
+
+        this.destroyRef.onDestroy(() => this.stopitnowIdareyou());
     }
 
     // Selector still emits a floor name; map it back to the floor's id

@@ -5,16 +5,19 @@
 <canvas #threeCanvas></canvas>
 <div class="control-container">
     <div class="map-timeline-control">
-        <div>▶</div>
-        <div>||</div>
+        <div style="cursor: pointer;" (click)="playitnowIdareyou()">▶</div>
+        <div style="cursor: pointer;" (click)="stopitnowIdareyou()">||</div>
         <div>{{ (currentTime() | date:'dd/MM/yyyy') ?? '--/--/----' }}</div>
         <div>{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
         <!-- [max] must come before [value], or the browser clamps value to the default max of 100 -->
-        <input type="range" min="0" step="1" class="bar"
+        <input
+            type="range"
+            min="0"
+            step="1"
+            class="bar"
             [max]="durationMinutes()"
-            [value]="offsetMinutes()"
-            [disabled]="!currentTime()"
-            (input)="onScrub($event)" />
+            [(ngModel)]="offsetMinutes"
+            [disabled]="!currentTime()" />
     </div>
 </div>
 

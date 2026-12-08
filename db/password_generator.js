@@ -1,5 +1,5 @@
 const saltSeasoning = 12;
-const password = 'password';
+const password = 'Mona Lisa';
 
 (async () => {
     try {

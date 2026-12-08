@@ -164,6 +164,10 @@
 /* Responsive layout */
 
 @media (max-width: 768px) {
+  .editor-button {
+    display: none;
+  }
+
   .dashboard {
     width: calc(100% - 32px);
   }

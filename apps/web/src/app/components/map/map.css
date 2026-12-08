@@ -21,7 +21,7 @@ canvas {
     background-color: var(--secondary);
     display: flex;
     flex-direction: row;
-    justify-content: start;
+    justify-content: center;
     gap: 20px;
     padding: 20px;
     align-items: center;
