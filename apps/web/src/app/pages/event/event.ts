@@ -48,10 +48,15 @@ export class Event {
 
   currentRoom = computed(() => {
     const rooms = this.rooms.value() ?? [];
+    const selectedId = this.selectedRoomId();
 
-    return rooms.find(r => r.id === this.selectedRoomId())
-      ?? rooms[0];
+    if (selectedId === null) {
+      return rooms[0];
+    }
+
+    return rooms.find(r => Number(r.id) === selectedId);
   });
+
 
   selectFloor(value: string) {
     this.selectedFloorId.set(Number(value));

@@ -3,18 +3,28 @@
 </div>
 
 <canvas #threeCanvas></canvas>
+
 <div class="control-container">
     <div class="map-timeline-control">
-        <div>▶</div>
-        <div>||</div>
+        <button type="button" (click)="startPlayback()"
+            [disabled]="!currentTime() || isPlaying() || durationMinutes() === 0" aria-label="Play timeline">
+            ▶
+        </button>
+
+        <button type="button" (click)="pausePlayback()" [disabled]="!isPlaying()" aria-label="Pause timeline">
+            ❚❚
+        </button>
+
+        <button type="button" (click)="cyclePlaybackSpeed()" [disabled]="durationMinutes() === 0"
+            aria-label="Change playback speed">
+            {{ playbackSpeed() }}×
+        </button>
+
         <div>{{ (currentTime() | date:'dd/MM/yyyy') ?? '--/--/----' }}</div>
         <div>{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
-        <!-- [max] must come before [value], or the browser clamps value to the default max of 100 -->
-        <input type="range" min="0" step="1" class="bar"
-            [max]="durationMinutes()"
-            [value]="offsetMinutes()"
-            [disabled]="!currentTime()"
-            (input)="onScrub($event)" />
+
+        <input type="range" min="0" step="1" class="bar" [max]="durationMinutes()" [value]="offsetMinutes()"
+            [disabled]="!currentTime()" (input)="onScrub($event)" />
     </div>
 </div>
 

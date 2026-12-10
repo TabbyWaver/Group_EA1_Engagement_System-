@@ -1,56 +1,10 @@
-<main class="dashboard">
-  <header class="dashboard-header">
-    <div class="brand">
-      <span class="brand-icon">EA1</span>
-      <div class="brand-text">
-        <strong>Engagement System</strong>
-        <span>Event Management</span>
-      </div>
-    </div>
-
-    <button
-      class="logout-button"
-      type="button"
-      (click)="logout()">
-      Log out
-    </button>
-  </header>
-
-  <section class="welcome">
-    <div class="welcome-copy">
-      <span class="eyebrow">YOUR WORKSPACE</span>
-
-      <h1>Welcome back, {{ auth.user()?.name }}</h1>
-
-      <p>
-        Manage your events, explore venue layouts and monitor attendance from one place.
-      </p>
-    </div>
-
-    <a class="editor-button" routerLink="/editor">
-      Open Layout Editor
-      <span aria-hidden="true">↗</span>
-    </a>
-  </section>
-
-  <section class="events-section">
-    <div class="section-heading">
-      <div>
-        <span class="eyebrow">EVENT MANAGEMENT</span>
-        <h2>Your events</h2>
-        <p>Select an event to explore its venue and analytics.</p>
-      </div>
-    </div>
-
-    <div class="events-container">
-      <app-list
-        *ngIf="events$ | async as items"
-        [items]="items">
-      </app-list>
-    </div>
-  </section>
-
-  <footer class="dashboard-footer">
-    EA1 Engagement System
-  </footer>
+<main>
+  <h1>Hi, {{ auth.user()?.name }}</h1>
+  <p>Lorem ipsum dolor sit amet consectetur adipisicing elit. Nulla, autem eveniet natus ab earum repudiandae facere voluptas necessitatibus qui iure nihil ipsam animi exercitationem ipsum molestias a, quae corporis dolore?</p>
+  <app-list *ngIf="events$ | async as items"
+            title="My Events"
+            [items]="items">
+  </app-list>
+  <button routerLink="/editor">Open layout editor</button>
+  <button (click)="logout()">Log out</button>
 </main>
