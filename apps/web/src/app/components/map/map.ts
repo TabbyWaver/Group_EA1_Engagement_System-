@@ -8,9 +8,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { Selector } from '../selector/selector';
-import { FormsModule } from '@angular/forms';
 
-type Point = {x: number; y: number};
+type Point = { x: number; y: number };
 
 // ---- API models -----------------------------------------------------------
 // Adjust Permissions to whatever shape your API actually returns.
@@ -56,9 +55,9 @@ export interface Floor {
 // ---------------------------------------------------------------------------
 
 const GREEN = new THREE.Color('#2ecc40');
-const RED   = new THREE.Color('#ff2020');
+const RED = new THREE.Color('#ff2020');
 
-const GREY  = new THREE.Color('#9e9e9e'); // no data
+const GREY = new THREE.Color('#9e9e9e'); // no data
 
 // t = 0 → green, t = 1 → red. Writes into `target` to avoid allocating per frame.
 function colourAt(t: number, target = new THREE.Color()) {
@@ -107,7 +106,7 @@ function paintRoom(room: RoomMesh, t: number | null) {
 }
 
 @Component({
-    imports: [Selector, DatePipe, FormsModule], // Add FormsModule here
+    imports: [Selector, DatePipe], // Add FormsModule here
     selector: 'app-map',
     styleUrl: './map.css',
     templateUrl: './map.html',
@@ -157,28 +156,77 @@ export class Map {
         return ms == null ? null : new Date(ms);
     });
 
-    isLoopRunning = false;
-    loopInterval: any;
 
-    // Function to start the loop
-    playitnowIdareyou() {
-        if (this.isLoopRunning) return;
-        this.isLoopRunning = true;
-        this.loopInterval = setInterval(() => {
-            const next = Math.min(this.offsetMinutes() + 1, this.durationMinutes());
-            this.offsetMinutes.set(next);
-            if (next >= this.durationMinutes()) this.stopitnowIdareyou();
-        }, 10);
+    isPlaying = signal(false);
+
+    private playbackTimer: ReturnType<typeof setInterval> | null = null;
+
+    playbackSpeed = signal(1);
+
+    cyclePlaybackSpeed() {
+        const speeds = [1, 2, 5, 10];
+        const index = speeds.indexOf(this.playbackSpeed());
+
+        this.playbackSpeed.set(speeds[(index + 1) % speeds.length]);
     }
 
-    // Function to stop the loop
-    stopitnowIdareyou() {
-        if (!this.isLoopRunning) return;
 
-        clearInterval(this.loopInterval);
-        this.isLoopRunning = false;
-        console.log('Loop stopped.');
-    };
+    startPlayback() {
+        if (this.isPlaying() || this.durationMinutes() <= 0 || !this.currentTime()) {
+            return;
+        }
+
+        // Restart when playback has reached the end.
+        if (this.offsetMinutes() >= this.durationMinutes()) {
+            this.offsetMinutes.set(0);
+        }
+
+        this.isPlaying.set(true);
+
+        // Aim for approximately 60 seconds of playback per event.
+        const step = Math.max(1, Math.ceil(this.durationMinutes() / 600));
+
+
+        this.playbackTimer = setInterval(() => {
+            const step = Math.max(
+                1,
+                Math.ceil(this.durationMinutes() / 600)
+            ) * this.playbackSpeed();
+
+            const next = this.offsetMinutes() + step;
+            const duration = this.durationMinutes();
+
+            if (duration <= 0) {
+                this.pausePlayback();
+                return;
+            }
+
+            this.offsetMinutes.set(Math.min(next, duration));
+
+            if (next >= duration) {
+                this.pausePlayback();
+            }
+        }, 100);
+
+    }
+
+    pausePlayback() {
+        if (this.playbackTimer !== null) {
+            clearInterval(this.playbackTimer);
+            this.playbackTimer = null;
+        }
+
+        this.isPlaying.set(false);
+    }
+
+    onScrub(event: Event) {
+        this.pausePlayback();
+
+        this.offsetMinutes.set(
+            (event.target as HTMLInputElement).valueAsNumber
+        );
+    }
+
     // -------------------------------------------------------------------------
 
     // ---- Data loading: event → floors → rooms → (hovered room) activities ----
@@ -233,7 +281,6 @@ export class Map {
             for (const room of this.roomMeshes) paintRoom(room, now);
         });
 
-        this.destroyRef.onDestroy(() => this.stopitnowIdareyou());
     }
 
     // Selector still emits a floor name; map it back to the floor's id
@@ -243,31 +290,45 @@ export class Map {
     };
 
     private init() {
-        const scale = {x: 1, y: 0.55}
+        // Match the canvas, renderer and camera dimensions to avoid distortion.
+        // The map viewer occupies its parent's width and 55% of viewport height.
+        const viewportHeightRatio = 0.55;
 
         //init
         let camera, scene, renderer, raycaster, controls, stats;
         const canvas = this.canvas().nativeElement;
 
-        canvas.style.marginLeft = 50-50*scale.x + "vw";
-        canvas.style.width = 100*scale.x + '%';
+        const getViewerSize = () => ({
+            width: Math.max(1, Math.round(canvas.parentElement?.clientWidth || window.innerWidth)),
+            height: Math.max(1, Math.round(window.innerHeight * viewportHeightRatio)),
+        });
 
-        camera = new THREE.PerspectiveCamera( 60, window.innerWidth*scale.x / (window.innerHeight*scale.y), 1, 2000 );
-        camera.position.set( 0, 400, -120 );
+        const initialSize = getViewerSize();
+        canvas.style.display = 'block';
+        canvas.style.width = `${initialSize.width}px`;
+        canvas.style.height = `${initialSize.height}px`;
+
+        camera = new THREE.PerspectiveCamera(
+            60,
+            initialSize.width / initialSize.height,
+            1,
+            2000
+        );
+        camera.position.set(0, 400, -120);
 
         scene = new THREE.Scene();
         scene.background = new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background'));
-        scene.fog = new THREE.Fog(  new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background')), 800, 2000 );
+        scene.fog = new THREE.Fog(new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background')), 800, 2000);
 
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
         renderer.setPixelRatio(window.devicePixelRatio);// maybe change with scale.x and .y
-        renderer.setSize( window.innerWidth*scale.x, window.innerHeight*scale.y );
+        renderer.setSize(initialSize.width, initialSize.height, false);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFShadowMap;
 
         // stats
         stats = new Stats();
-        document.getElementById("info-box")?.appendChild( stats.dom );
+        document.getElementById("info-box")?.appendChild(stats.dom);
 
         // ray caster
         raycaster = new THREE.Raycaster();
@@ -278,8 +339,8 @@ export class Map {
             const rect = canvas.getBoundingClientRect();
             pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
             pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-            if (info) info.style.left = (event.clientX - info.offsetWidth/2 ) + "px";
-            if (info) info.style.top = (event.clientY - info.offsetHeight ) + "px";
+            if (info) info.style.left = (event.clientX - info.offsetWidth / 2) + "px";
+            if (info) info.style.top = (event.clientY - info.offsetHeight) + "px";
         };
         const onPointerLeave = () => pointer.set(10, 10);
 
@@ -287,7 +348,7 @@ export class Map {
         canvas.addEventListener('pointerleave', onPointerLeave);
 
         //controls
-        controls = new MapControls( camera, renderer.domElement );
+        controls = new MapControls(camera, renderer.domElement);
 
         controls.enableDamping = true; // an animation loop is required when either damping or auto-rotation are enabled
         controls.dampingFactor = 0.05;
@@ -300,7 +361,7 @@ export class Map {
         controls.maxPolarAngle = Math.PI / 2;
 
         controls.enableZoom = false;
-        
+
         this.fitBuildingToView = () => {
             if (this.building.children.length === 0) return;
 
@@ -417,24 +478,30 @@ export class Map {
             stats.update();
         });
 
-        // resize
+        // Resize to the actual displayed viewer size. Observe the parent rather
+        // than the canvas to avoid resize feedback loops.
         const resize = () => {
-            camera.aspect = window.innerWidth*scale.x / (window.innerHeight*scale.y);
+            const { width, height } = getViewerSize();
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            camera.aspect = width / height;
             camera.updateProjectionMatrix();
-            renderer.setSize( window.innerWidth*scale.x, window.innerHeight*scale.y );
-            canvas.style.marginLeft = 50-50*scale.x + "vw";
-            canvas.style.width = 100*scale.x + '%';
+            renderer.setSize(width, height, false);
+            this.fitBuildingToView?.();
         };
         const observer = new ResizeObserver(resize);
-        observer.observe(canvas);
+        if (canvas.parentElement) observer.observe(canvas.parentElement);
+        window.addEventListener('resize', resize);
         resize();
 
         // Free GPU resources when the component is removed (e.g. navigating away)
         this.destroyRef.onDestroy(() => {
+            this.pausePlayback();
             renderer.setAnimationLoop(null);
             canvas.removeEventListener('pointermove', onPointerMove);
             canvas.removeEventListener('pointerleave', onPointerLeave);
             observer.disconnect();
+            window.removeEventListener('resize', resize);
             renderer.dispose();
         });
 
@@ -447,7 +514,7 @@ export class Map {
 
         gltfLoader.load('/3d/alligator.glb', (gltf) => {
             const obj = gltf.scene;
-            obj.position.set(100,9.5,100);
+            obj.position.set(100, 9.5, 100);
             obj.scale.setScalar(25);
             obj.traverse((child) => {
                 if ((child as THREE.Mesh).isMesh) {
@@ -552,8 +619,8 @@ export class Map {
         const tokens = svgpath.trim().split(/[\s,]+/);
         const roomShape = new THREE.Shape();
         let i = 0;
-        let initial_point: Point|null = null;
-        let previous_point: Point|null = null;
+        let initial_point: Point | null = null;
+        let previous_point: Point | null = null;
 
         const num = () => {
             const v = parseFloat(tokens[i++]);
@@ -562,7 +629,7 @@ export class Map {
         };
 
         let pointPaths = [];
-        let tempPath: {x: number, y: number}[] = [];
+        let tempPath: { x: number, y: number }[] = [];
 
         while (i < tokens.length) {
             const cmd = tokens[i++];
@@ -578,8 +645,8 @@ export class Map {
                     }
                     tempPath = [{ x: x, y: y }];
 
-                    if (!initial_point) initial_point = {x: x, y: y};
-                    previous_point = {x: x, y: y};
+                    if (!initial_point) initial_point = { x: x, y: y };
+                    previous_point = { x: x, y: y };
                     break;
                 }
                 case 'L': {
@@ -590,7 +657,7 @@ export class Map {
                     // walls
                     tempPath.push({ x: x, y: y });
 
-                    previous_point = {x: x, y: y};
+                    previous_point = { x: x, y: y };
                     break;
                 }
                 case 'C': {
@@ -601,7 +668,7 @@ export class Map {
                     roomShape.bezierCurveTo(x1, y1, x2, y2, x, y);
 
                     // walls
-                    if (!previous_point) previous_point = {x:0, y:0};
+                    if (!previous_point) previous_point = { x: 0, y: 0 };
                     const curve = new THREE.CubicBezierCurve(
                         new THREE.Vector2(previous_point.x, previous_point.y),
                         new THREE.Vector2(x1, y1),
@@ -615,7 +682,7 @@ export class Map {
                         tempPath.push({ x: pts[k].x, y: pts[k].y });
                     }
 
-                    previous_point = {x: x, y: y};
+                    previous_point = { x: x, y: y };
                     break;
                 }
                 case 'Z':

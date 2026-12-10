@@ -3,21 +3,28 @@
 </div>
 
 <canvas #threeCanvas></canvas>
+
 <div class="control-container">
     <div class="map-timeline-control">
-        <div style="cursor: pointer;" (click)="playitnowIdareyou()">▶</div>
-        <div style="cursor: pointer;" (click)="stopitnowIdareyou()">II</div>
+        <button type="button" (click)="startPlayback()"
+            [disabled]="!currentTime() || isPlaying() || durationMinutes() === 0" aria-label="Play timeline">
+            ▶
+        </button>
+
+        <button type="button" (click)="pausePlayback()" [disabled]="!isPlaying()" aria-label="Pause timeline">
+            ❚❚
+        </button>
+
+        <button type="button" (click)="cyclePlaybackSpeed()" [disabled]="durationMinutes() === 0"
+            aria-label="Change playback speed">
+            {{ playbackSpeed() }}×
+        </button>
+
         <div>{{ (currentTime() | date:'dd/MM/yyyy') ?? '--/--/----' }}</div>
         <div style="width: 45px;">{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
-        <!-- Outright style used to stop dynamic content shaking the bar and causing epilepsy and death. -->
-        <input
-            type="range"
-            min="0"
-            step="1"
-            class="bar"
-            [max]="durationMinutes()"
-            [(ngModel)]="offsetMinutes"
-            [disabled]="!currentTime()" />
+
+        <input type="range" min="0" step="1" class="bar" [max]="durationMinutes()" [value]="offsetMinutes()"
+            [disabled]="!currentTime()" (input)="onScrub($event)" />
     </div>
 </div>
 
