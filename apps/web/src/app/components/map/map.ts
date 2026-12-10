@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, viewChild, input, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, NgZone, afterNextRender, inject, viewChild, input, untracked } from '@angular/core';
 import { computed, effect, linkedSignal, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
@@ -106,17 +106,27 @@ function paintRoom(room: RoomMesh, t: number | null) {
 }
 
 @Component({
-    imports: [Selector, DatePipe], // Add FormsModule here
+    imports: [Selector, DatePipe],
     selector: 'app-map',
     styleUrl: './map.css',
     templateUrl: './map.html',
 })
 export class Map {
     private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('threeCanvas');
+    private mapViewport = viewChild.required<ElementRef<HTMLDivElement>>('mapViewport');
     private destroyRef = inject(DestroyRef);
     private ngZone = inject(NgZone);
 
     event_id = input<number>();
+
+    expanded = signal(false);
+
+    toggleExpanded(): void { this.expanded.update(value => !value); }
+    closeExpanded(): void { this.expanded.set(false); }
+
+    @HostListener('document:keydown.escape')
+    onEscape(): void { if (this.expanded()) this.closeExpanded(); }
+
 
     // ---- Timeline -------------------------------------------------------------
     event = httpResource<EventInfo>(() => {
@@ -183,10 +193,7 @@ export class Map {
 
         this.isPlaying.set(true);
 
-        // Aim for approximately 60 seconds of playback per event.
-        const step = Math.max(1, Math.ceil(this.durationMinutes() / 600));
-
-
+        // Advance through the timeline, stopping at the end.
         this.playbackTimer = setInterval(() => {
             const step = Math.max(
                 1,
@@ -255,6 +262,42 @@ export class Map {
     });
 
     private hoveredRoomId = signal<number | null>(null);
+    hoveredRoom = computed(() => {
+        const selected = this.hoveredRoomId();
+        return this.rooms.hasValue()
+            ? this.rooms.value().find(room => Number(room.id) === selected) ?? null
+            : null;
+    });
+
+    roomStats = computed(() => {
+        const now = this.currentMs();
+        return (this.rooms.hasValue() ? this.rooms.value() : []).map(room => {
+            const series = toSeries(room.occupancy);
+            const population = now == null ? null : populationAt(series, now);
+            const peak = series.reduce<[number, number] | null>(
+                (best, reading) => best === null || reading[1] > best[1] ? reading : best,
+                null
+            );
+            return {
+                id: Number(room.id), name: room.name,
+                capacity: Number(room.max_occupancy) || 0,
+                population, peakPopulation: peak?.[1] ?? null,
+                peakTime: peak?.[0] ?? null
+            };
+        });
+    });
+
+    hoveredStats = computed(() => this.roomStats().find(row => row.id === this.hoveredRoomId()) ?? null);
+
+    activeActivities = computed(() => {
+        const time = this.currentMs();
+        if (time === null || !this.activities.hasValue()) return [];
+        return this.activities.value().filter(activity => {
+            const start = Date.parse(activity.start_time);
+            const end = Date.parse(activity.end_time);
+            return Number.isFinite(start) && Number.isFinite(end) && start <= time && time <= end;
+        });
+    });
     // Activities for the room under the pointer; use in the template for the info box.
     activities = httpResource<Activity[]>(() => {
         const id = this.hoveredRoomId();
@@ -291,16 +334,15 @@ export class Map {
 
     private init() {
         // Match the canvas, renderer and camera dimensions to avoid distortion.
-        // The map viewer occupies its parent's width and 55% of viewport height.
-        const viewportHeightRatio = 0.55;
-
+        // Size the renderer to its CSS-controlled viewport (dashboard or overlay).
         //init
         let camera, scene, renderer, raycaster, controls, stats;
         const canvas = this.canvas().nativeElement;
+        const viewport = this.mapViewport().nativeElement;
 
         const getViewerSize = () => ({
-            width: Math.max(1, Math.round(canvas.parentElement?.clientWidth || window.innerWidth)),
-            height: Math.max(1, Math.round(window.innerHeight * viewportHeightRatio)),
+            width: Math.max(1, Math.round(viewport.clientWidth)),
+            height: Math.max(1, Math.round(viewport.clientHeight)),
         });
 
         const initialSize = getViewerSize();
@@ -468,7 +510,7 @@ export class Map {
                     INTERSECTED.material.emissive.setHex(0x171717); // slight brightening, not green
                     if (info) {
                         info.style.opacity = "1";
-                        info.children[0].textContent = INTERSECTED.name;
+
                     }
                 } else if (info) info.style.opacity = "0";
             }
@@ -490,7 +532,7 @@ export class Map {
             this.fitBuildingToView?.();
         };
         const observer = new ResizeObserver(resize);
-        if (canvas.parentElement) observer.observe(canvas.parentElement);
+        observer.observe(viewport);
         window.addEventListener('resize', resize);
         resize();
 

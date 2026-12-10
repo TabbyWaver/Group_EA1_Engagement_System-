@@ -77,3 +77,185 @@ canvas {
     opacity: 0;
     transition: opacity 0.3s;
 }
+
+/* Expanded-map styles: append these to the existing map.css. */
+.map-shell {
+    min-width: 0;
+    width: 100%;
+}
+
+.map-topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.map-topbar-title {
+    font-size: 13px;
+    font-weight: 650;
+    opacity: .75;
+}
+
+.map-expand-button {
+    padding: 7px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border, #64748b55);
+    background: var(--surface, #2222);
+    color: inherit;
+    cursor: pointer;
+}
+
+.map-expand-button:hover {
+    border-color: var(--primary, #0062d1);
+}
+
+.map-body,
+.map-stage {
+    min-width: 0;
+}
+
+.map-stage {
+    display: flex;
+    flex-direction: column;
+}
+
+.map-viewport {
+    height: min(40vh, 380px);
+    min-height: 220px;
+    width: 100%;
+    overflow: hidden;
+}
+
+.map-viewport canvas {
+    display: block;
+}
+
+.map-controls-row {
+    margin: 8px 0 0;
+}
+
+.map-time-display {
+    min-width: 45px;
+}
+
+.map-shell.map-expanded {
+    position: fixed;
+    inset: 12px;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    box-sizing: border-box;
+    background: var(--background, #101820);
+    color: inherit;
+    border: 1px solid var(--border, #64748b55);
+    border-radius: 16px;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .78);
+}
+
+.map-expanded .map-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(250px, 320px);
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+}
+
+.map-expanded .map-stage {
+    min-height: 0;
+}
+
+.map-expanded .map-viewport {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+}
+
+.map-expanded .map-floor-select {
+    flex-shrink: 0;
+}
+
+.map-expanded .map-controls-row {
+    flex-shrink: 0;
+}
+
+.map-expanded .map-sidebar {
+    overflow: auto;
+    min-height: 0;
+    border-left: 1px solid var(--border, #64748b55);
+    padding: 4px 12px;
+}
+
+.map-sidebar h3 {
+    margin: 8px 0;
+    font-size: 16px;
+}
+
+.map-sidebar h4 {
+    margin-bottom: 4px;
+}
+
+.map-sidebar-subtitle,
+.map-activity-section p {
+    font-size: 12px;
+    opacity: .72;
+}
+
+.map-room-list {
+    display: grid;
+    gap: 7px;
+}
+
+.map-room-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px;
+    border-radius: 9px;
+    background: rgba(148, 163, 184, .08);
+    font-size: 13px;
+}
+
+.map-room-row span,
+.map-room-row small {
+    opacity: .8;
+}
+
+.map-room-row.is-hovered {
+    outline: 1px solid var(--primary, #0062d1);
+}
+
+.map-activity-section {
+    margin-top: 18px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border, #64748b55);
+}
+
+@media (max-width: 760px) {
+    .map-shell.map-expanded {
+        inset: 4px;
+        padding: 8px;
+    }
+
+    .map-expanded .map-body {
+        display: flex;
+        flex-direction: column;
+        overflow: auto;
+    }
+
+    .map-expanded .map-stage {
+        min-height: 55vh;
+    }
+
+    .map-expanded .map-viewport {
+        min-height: 260px;
+    }
+
+    .map-expanded .map-sidebar {
+        border-left: 0;
+        border-top: 1px solid var(--border, #64748b55);
+        overflow: visible;
+    }
+}
