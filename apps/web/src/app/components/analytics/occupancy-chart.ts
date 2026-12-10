@@ -9,14 +9,28 @@ let nextChartId = 0;
 @Component({
   selector: 'app-occupancy-chart',
   standalone: true,
+  host: { '(document:keydown.escape)': 'closeExpanded()' },
   template: `
-    <section class="chart-card">
+    @if (expanded()) {
+      <div class="chart-backdrop" aria-hidden="true" (click)="closeExpanded()"></div>
+    }
+    <section class="chart-card" [class.expanded]="expanded()"
+             [attr.role]="expanded() ? 'dialog' : null"
+             [attr.aria-modal]="expanded() ? 'true' : null"
+             [attr.aria-label]="expanded() ? 'Expanded occupancy chart for ' + room().name : null">
       <header class="chart-header">
         <div>
           <h2>Occupancy Over Time</h2>
           <p>{{ room().name }}</p>
         </div>
-        <span class="chart-badge">Occupancy</span>
+        <div class="chart-header-actions">
+          <span class="chart-badge">Occupancy</span>
+          <button type="button" class="expand-button" (click)="toggleExpanded()"
+                  [attr.aria-label]="expanded() ? 'Close expanded chart' : 'Expand occupancy chart'"
+                  [attr.title]="expanded() ? 'Close expanded chart' : 'Expand chart'">
+            {{ expanded() ? '✕ Close' : '⛶ Expand' }}
+          </button>
+        </div>
       </header>
 
       @if (history().length > 0) {
@@ -90,6 +104,16 @@ let nextChartId = 0;
           </svg>
         </div>
 
+        @if (expanded()) {
+          <div class="expanded-stats" aria-label="Room occupancy summary">
+            <div><span>Peak recorded</span><strong>{{ peakReading()?.population ?? '—' }} people</strong>
+              @if (peakReading(); as peak) { <small>{{ formatRange(peak.timestamp) }}</small> }
+            </div>
+            <div><span>Average recorded</span><strong>{{ averagePopulation() }} people</strong></div>
+            <div><span>Readings</span><strong>{{ history().length }}</strong></div>
+            <div><span>Room capacity</span><strong>{{ room().max_occupancy }} people</strong></div>
+          </div>
+        }
         <div class="chart-legend">
           <span><i class="dot"></i> Recorded occupancy</span>
           <span><i class="dash"></i> Room capacity</span>
@@ -105,6 +129,47 @@ let nextChartId = 0;
     </section>
   `,
   styles: [`
+    .chart-backdrop {
+      position: fixed; inset: 0; z-index: 1000;
+      background: rgba(3, 12, 22, 0.78);
+    }
+    .chart-card.expanded {
+      position: fixed; z-index: 1001;
+      inset: 3vh 3vw;
+      overflow-y: auto;
+      margin: 0;
+      padding: clamp(16px, 2.5vw, 32px);
+      background: #11202b;
+      box-shadow: 0 20px 80px #0009;
+    }
+    .chart-card.expanded .chart-container {
+      max-width: 1400px;
+      margin-inline: auto;
+    }
+    .chart-card.expanded svg { max-height: 65vh; }
+    .chart-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .expand-button {
+      border: 1px solid #64748b80; border-radius: 7px;
+      padding: 6px 10px; background: #ffffff0e;
+      color: inherit; cursor: pointer; font: inherit; font-size: 12px;
+    }
+    .expand-button:hover { border-color: #5DFF00; }
+    .expand-button:focus-visible { outline: 2px solid #5DFF00; outline-offset: 2px; }
+    .expanded-stats {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px; margin: 12px 0 18px;
+    }
+    .expanded-stats > div {
+      display: flex; flex-direction: column; gap: 5px;
+      padding: 12px; border: 1px solid #64748b55;
+      border-radius: 10px; background: #ffffff08;
+    }
+    .expanded-stats span, .expanded-stats small { font-size: 12px; color: #cbd5e1; }
+    .expanded-stats strong { font-size: 17px; }
+    @media (max-width: 700px) {
+      .chart-card.expanded { inset: 1vh 1vw; }
+      .expanded-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     .chart-card {
       min-width: 0;
       padding: 18px;
@@ -146,9 +211,33 @@ let nextChartId = 0;
   `]
 })
 export class OccupancyChart {
+  readonly expanded = signal(false);
+
+  toggleExpanded(): void {
+    this.expanded.update(value => !value);
+  }
+
+  closeExpanded(): void {
+    this.expanded.set(false);
+  }
+
+  // An Angular host listener lets Escape close the overlay without creating
+  // document-level listeners that persist after this component is destroyed.
   room = input.required<AnalyticsRoom>();
   readonly plotClipId = `occupancy-plot-${++nextChartId}`;
   readonly history = computed(() => getOccupancyHistory(this.room()));
+  readonly peakReading = computed(() => {
+    const readings = this.history();
+    return readings.length
+      ? readings.reduce((max, reading) => reading.population > max.population ? reading : max)
+      : null;
+  });
+  readonly averagePopulation = computed(() => {
+    const readings = this.history();
+    return readings.length
+      ? Math.round(readings.reduce((sum, reading) => sum + reading.population, 0) / readings.length)
+      : 0;
+  });
   readonly hoveredTimestamp = signal<number | null>(null);
 
   private readonly limits = computed(() => {
