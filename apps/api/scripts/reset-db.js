@@ -8,7 +8,7 @@ const conn = new pg.Client({
 });
 await conn.connect();
 
-for (const file of ['schema.sql', 'seed.sql']) {
+for (const file of ['schema.sql', 'seed.sql', 'attendance.sql']) {
     const sql = await readFile(new URL(`../../../db/${file}`, import.meta.url), 'utf8');
     await conn.query(sql);
     console.log(`Ran ${file}`);
