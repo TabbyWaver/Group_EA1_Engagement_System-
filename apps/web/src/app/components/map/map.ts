@@ -197,20 +197,20 @@ export class Map {
             const duration = this.durationMinutes();
 
             if (duration <= 0) {
-                this.stopitnowidareyou();
+                this.pausePlayback();
                 return;
             }
 
             this.offsetMinutes.set(Math.min(next, duration));
 
             if (next >= duration) {
-                this.stopitnowidareyou();
+                this.pausePlayback();
             }
         }, 100);
 
     }
 
-    stopitnowidareyou() {
+    pausePlayback() {
         if (this.playbackTimer !== null) {
             clearInterval(this.playbackTimer);
             this.playbackTimer = null;
@@ -220,7 +220,7 @@ export class Map {
     }
 
     onScrub(event: Event) {
-        this.stopitnowidareyou();
+        this.pausePlayback();
 
         this.offsetMinutes.set(
             (event.target as HTMLInputElement).valueAsNumber
@@ -281,7 +281,6 @@ export class Map {
             for (const room of this.roomMeshes) paintRoom(room, now);
         });
 
-        this.destroyRef.onDestroy(() => this.stopitnowidareyou());
     }
 
     // Selector still emits a floor name; map it back to the floor's id
@@ -497,7 +496,7 @@ export class Map {
 
         // Free GPU resources when the component is removed (e.g. navigating away)
         this.destroyRef.onDestroy(() => {
-            this.stopitnowidareyou();
+            this.pausePlayback();
             renderer.setAnimationLoop(null);
             canvas.removeEventListener('pointermove', onPointerMove);
             canvas.removeEventListener('pointerleave', onPointerLeave);
