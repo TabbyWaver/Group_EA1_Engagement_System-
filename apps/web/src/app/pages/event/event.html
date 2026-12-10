@@ -33,73 +33,76 @@
         </div>
     </header>
 
-    <section class="panel" aria-labelledby="venue-title">
-        <div class="panel-header">
-            <div>
-                <span class="eyebrow">Venue</span>
-                <h2 id="venue-title">Venue overview</h2>
-                <p>Explore the venue layout and recorded activity across floors.</p>
-            </div>
-        </div>
-
-        <div class="panel-body">
-            <app-map [event_id]="event_id()" />
-        </div>
-    </section>
-
-    <section class="panel" aria-labelledby="analytics-title">
-        <div class="panel-header">
-            <div>
-                <span class="eyebrow">Analytics</span>
-                <h2 id="analytics-title">Attendance analytics</h2>
-                <p>Explore historical room activity for the selected event.</p>
-            </div>
-            <span class="badge">Simulated data</span>
-        </div>
-
-        <div class="panel-body">
-            @if (floors.isLoading()) {
-            <p>Loading floors...</p>
-            } @else if (floors.error()) {
-            <p>Couldn't load the floors.</p>
-            } @else if (floors.value()?.length) {
-
-            <div class="analytics-controls">
-                <label>
-                    Floor
-                    <select #floorSelect [value]="currentFloor()?.id ?? ''" (change)="selectFloor(floorSelect.value)">
-                        @for (floor of floors.value() ?? []; track floor.id) {
-                        <option [value]="floor.id">{{ floor.name }}</option>
-                        }
-                    </select>
-                </label>
-
-                <label>
-                    Room
-                    <select #roomSelect [value]="currentRoom()?.id ?? ''" (change)="selectRoom(roomSelect.value)"
-                        [disabled]="rooms.isLoading() || !rooms.value()?.length">
-                        @for (room of rooms.value() ?? []; track room.id) {
-                        <option [value]="room.id">{{ room.name }}</option>
-                        }
-                    </select>
-                </label>
+    <div class="event-dashboard-grid">
+        <section class="panel" aria-labelledby="venue-title">
+            <div class="panel-header">
+                <div>
+                    <span class="eyebrow">Venue</span>
+                    <h2 id="venue-title">Venue overview</h2>
+                    <p>Explore the venue layout and recorded activity across floors.</p>
+                </div>
             </div>
 
-            @if (rooms.isLoading()) {
-            <p>Loading room activity...</p>
-            } @else if (rooms.error()) {
-            <p>Couldn't load room activity.</p>
-            } @else if (currentRoom(); as room) {
-            <app-occupancy-chart [room]="room" />
-            } @else {
-            <p>No rooms available on this floor.</p>
-            }
+            <div class="panel-body">
+                <app-map [event_id]="event_id()" />
+            </div>
+        </section>
 
-            } @else {
-            <p>No floors available for this event.</p>
-            }
-        </div>
-    </section>
+        <section class="panel" aria-labelledby="analytics-title">
+            <div class="panel-header">
+                <div>
+                    <span class="eyebrow">Analytics</span>
+                    <h2 id="analytics-title">Attendance analytics</h2>
+                    <p>Explore historical room activity for the selected event.</p>
+                </div>
+                <span class="badge">Simulated data</span>
+            </div>
+
+            <div class="panel-body">
+                @if (floors.isLoading()) {
+                <p>Loading floors...</p>
+                } @else if (floors.error()) {
+                <p>Couldn't load the floors.</p>
+                } @else if (floors.value()?.length) {
+
+                <div class="analytics-controls">
+                    <label>
+                        Floor
+                        <select #floorSelect [value]="currentFloor()?.id ?? ''"
+                            (change)="selectFloor(floorSelect.value)">
+                            @for (floor of floors.value() ?? []; track floor.id) {
+                            <option [value]="floor.id">{{ floor.name }}</option>
+                            }
+                        </select>
+                    </label>
+
+                    <label>
+                        Room
+                        <select #roomSelect [value]="currentRoom()?.id ?? ''" (change)="selectRoom(roomSelect.value)"
+                            [disabled]="rooms.isLoading() || !rooms.value()?.length">
+                            @for (room of rooms.value() ?? []; track room.id) {
+                            <option [value]="room.id">{{ room.name }}</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+
+                @if (rooms.isLoading()) {
+                <p>Loading room activity...</p>
+                } @else if (rooms.error()) {
+                <p>Couldn't load room activity.</p>
+                } @else if (currentRoom(); as room) {
+                <app-occupancy-chart [room]="room" />
+                } @else {
+                <p>No rooms available on this floor.</p>
+                }
+
+                } @else {
+                <p>No floors available for this event.</p>
+                }
+            </div>
+        </section>
+    </div>
     }
     }
 </main>

@@ -1,33 +1,143 @@
-<div class="control-container">
-    <app-selector [items]="floorNames()" [onSelect]="handleFloorSelect" />
-</div>
-
-<canvas #threeCanvas></canvas>
-
-<div class="control-container">
-    <div class="map-timeline-control">
-        <button type="button" (click)="startPlayback()"
-            [disabled]="!currentTime() || isPlaying() || durationMinutes() === 0" aria-label="Play timeline">
-            ▶
+<div class="map-shell" [class.map-expanded]="expanded()">
+    <div class="map-topbar">
+        <span class="map-topbar-title">Venue floor plan</span>
+        <button type="button" class="map-expand-button" (click)="toggleExpanded()"
+            [attr.aria-label]="expanded() ? 'Close expanded map' : 'Expand map'">
+            {{ expanded() ? '✕ Close' : '⛶ Expand' }}
         </button>
-
-        <button type="button" (click)="pausePlayback()" [disabled]="!isPlaying()" aria-label="Pause timeline">
-            ❚❚
-        </button>
-
-        <button type="button" (click)="cyclePlaybackSpeed()" [disabled]="durationMinutes() === 0"
-            aria-label="Change playback speed">
-            {{ playbackSpeed() }}×
-        </button>
-
-        <div>{{ (currentTime() | date:'dd/MM/yyyy') ?? '--/--/----' }}</div>
-        <div style="width: 45px;">{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
-
-        <input type="range" min="0" step="1" class="bar" [max]="durationMinutes()" [value]="offsetMinutes()"
-            [disabled]="!currentTime()" (input)="onScrub($event)" />
     </div>
-</div>
 
-<div id="info-box">
-    <p>Holder</p>
+    <div class="map-body">
+        <div class="map-stage">
+            <div class="control-container map-floor-select">
+                <app-selector [items]="floorNames()" [onSelect]="handleFloorSelect" />
+            </div>
+
+            <div class="map-viewport" #mapViewport>
+                <canvas #threeCanvas></canvas>
+            </div>
+
+            <div class="control-container map-controls-row">
+                <div class="map-timeline-control">
+                    <button type="button" (click)="startPlayback()"
+                        [disabled]="!currentTime() || isPlaying() || durationMinutes() === 0"
+                        aria-label="Play timeline">▶</button>
+                    <button type="button" (click)="pausePlayback()" [disabled]="!isPlaying()"
+                        aria-label="Pause timeline">❚❚</button>
+                    <button type="button" (click)="cyclePlaybackSpeed()" [disabled]="durationMinutes() === 0"
+                        aria-label="Change playback speed">
+                        {{ playbackSpeed() }}×
+                    </button>
+                    <div>{{ (currentTime() | date:'dd/MM/yyyy') ?? '--/--/----' }}</div>
+                    <div class="map-time-display">{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
+                    <input type="range" min="0" step="1" class="bar" [max]="durationMinutes()" [value]="offsetMinutes()"
+                        [disabled]="!currentTime()" (input)="onScrub($event)" aria-label="Event timeline" />
+                </div>
+            </div>
+        </div>
+
+        @if (expanded()) {
+        <aside class="map-sidebar" aria-label="Room occupancy details">
+
+            <div class="map-peak-summary">
+                <h3>Historical occupancy peaks</h3>
+
+                @if (peakSummary.isLoading()) {
+                <p>Loading occupancy statistics…</p>
+                } @else if (peakSummary.error()) {
+                <p>Unable to load occupancy statistics.</p>
+                } @else if (peakSummary.hasValue()) {
+
+                <div class="map-room-row">
+                    <strong>Entire venue</strong>
+
+                    @if (peakSummary.value().venue.peak; as peak) {
+                    <span>{{ peak.population }} people</span>
+                    <small>
+                        {{ peak.timestamp | date:'d MMM y, HH:mm' }}
+                    </small>
+                    } @else {
+                    <span>Insufficient readings</span>
+                    }
+                </div>
+
+                <div class="map-room-row">
+                    <strong>
+                        {{ currentFloor()?.name ?? 'Selected floor' }}
+                    </strong>
+
+                    @if (selectedFloorPeak()?.peak; as peak) {
+                    <span>{{ peak.population }} people</span>
+                    <small>
+                        {{ peak.timestamp | date:'d MMM y, HH:mm' }}
+                    </small>
+                    } @else {
+                    <span>Insufficient readings</span>
+                    }
+                </div>
+
+                <p class="map-sidebar-subtitle">
+                    Venue: {{ peakSummary.value().venue.floor_count }}
+                    floors · {{ peakSummary.value().venue.room_count }} rooms
+                </p>
+                }
+            </div>
+
+            <h3>{{ currentFloor()?.name ?? 'Floor' }} occupancy</h3>
+            <p class="map-sidebar-subtitle">Readings at the selected timeline position</p>
+            @if (rooms.isLoading()) {
+            <p>Loading rooms…</p>
+            } @else if (rooms.error()) {
+            <p>Unable to load rooms.</p>
+            } @else {
+            <div class="map-room-list">
+                @for (room of roomStats(); track room.id) {
+                <div class="map-room-row" [class.is-hovered]="hoveredStats()?.id === room.id">
+                    <strong>{{ room.name }}</strong>
+                    <span>{{ room.population === null ? 'No reading' : room.population }} / {{ room.capacity }}
+                        people</span>
+                    <small>Peak: {{ room.peakPopulation === null ? 'No readings' : room.peakPopulation }}
+                        @if (room.peakTime !== null) {
+                        · {{ room.peakTime | date:'d MMM, HH:mm' }}
+                        }
+                    </small>
+                </div>
+                }
+            </div>
+            }
+
+            <div class="map-activity-section">
+                <h3>Hovered room</h3>
+                @if (hoveredStats(); as selected) {
+                <strong>{{ selected.name }}</strong>
+                <p>{{ selected.population === null ? 'No occupancy reading yet' : selected.population + ' people
+                    recorded' }}
+                    · Capacity {{ selected.capacity }}</p>
+                <h4>Activities at this time</h4>
+                @if (activities.isLoading()) {
+                <p>Loading activities…</p>
+                } @else if (activities.error()) {
+                <p>Activities unavailable.</p>
+                } @else if (activeActivities().length) {
+                @for (activity of activeActivities(); track activity.id) {
+                <p>{{ activity.name }}</p>
+                }
+                } @else {
+                <p>No matching scheduled activity found.</p>
+                }
+                } @else {
+                <p>Hover over a room to see its activity details.</p>
+                }
+            </div>
+        </aside>
+        }
+    </div>
+
+    <div id="info-box">
+        @if (hoveredStats(); as selected) {
+        <strong>{{ selected.name }}</strong>
+        <span>{{ selected.population === null ? 'No reading' : selected.population }} / {{ selected.capacity }}
+            people</span>
+        }
+    </div>
 </div>
