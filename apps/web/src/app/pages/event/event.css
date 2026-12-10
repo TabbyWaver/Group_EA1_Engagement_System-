@@ -1,6 +1,7 @@
 /* ---------- Design tokens (same as the dashboard) ---------- */
 :host {
-  --brand: #0062d1;          /* white text on this: 5.7:1 (WCAG AA) */
+  --brand: #0062d1;
+  /* white text on this: 5.7:1 (WCAG AA) */
   --brand-hover: #0052b0;
   --brand-soft: rgba(0, 98, 209, 0.08);
   --border: rgba(148, 163, 184, 0.25);
@@ -215,12 +216,22 @@
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
-.skeleton-hero { height: 150px; }
-.skeleton-panel { height: 380px; }
+.skeleton-hero {
+  height: 150px;
+}
+
+.skeleton-panel {
+  height: 380px;
+}
 
 @keyframes shimmer {
-  from { background-position: 200% 0; }
-  to   { background-position: -200% 0; }
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
 }
 
 /* ---------- Responsive (keep last) ---------- */
@@ -254,4 +265,103 @@
   .skeleton {
     animation: none;
   }
+}
+
+
+/* ---------- Event dashboard layout ---------- */
+
+/* Override restrictive global main styles, if any */
+main.event-page {
+  width: min(1440px, calc(100% - 48px));
+  max-width: none;
+  margin-inline: auto;
+  box-sizing: border-box;
+  gap: 16px;
+  padding-top: 16px;
+}
+
+/* Compact event information */
+.event-hero {
+  padding: 18px 24px;
+}
+
+.event-hero h1 {
+  font-size: clamp(23px, 2.3vw, 30px);
+  margin-bottom: 10px;
+}
+
+.event-hero .eyebrow {
+  margin-bottom: 5px;
+}
+
+.event-meta {
+  gap: 8px;
+}
+
+.meta-chip {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* Map on the left, analytics on the right */
+.event-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.event-dashboard-grid>.panel {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.event-dashboard-grid .panel-header {
+  padding: 18px 20px 14px;
+}
+
+.event-dashboard-grid .panel-header h2 {
+  font-size: 19px;
+}
+
+.event-dashboard-grid .panel-body {
+  padding: 16px 18px 20px;
+  min-width: 0;
+}
+
+/* Smaller screens */
+@media (max-width: 1000px) {
+  .event-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  main.event-page {
+    width: calc(100% - 32px);
+  }
+
+  .event-hero {
+    padding: 16px 18px;
+  }
+}
+
+
+/* Compact event summary above the dashboard */
+.event-hero {
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  padding: 14px 20px;
+}
+
+.event-hero h1 {
+  font-size: clamp(22px, 2vw, 28px);
+  margin-bottom: 8px;
+}
+
+.event-hero .eyebrow {
+  margin-bottom: 4px;
 }
