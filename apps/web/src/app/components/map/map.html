@@ -21,7 +21,7 @@
         </button>
 
         <div>{{ (currentTime() | date:'dd/MM/yyyy') ?? '--/--/----' }}</div>
-        <div>{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
+        <div style="width: 45px;">{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
 
         <input type="range" min="0" step="1" class="bar" [max]="durationMinutes()" [value]="offsetMinutes()"
             [disabled]="!currentTime()" (input)="onScrub($event)" />

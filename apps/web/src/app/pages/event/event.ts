@@ -1,13 +1,13 @@
+import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { httpResource } from '@angular/common/http';
 import { Map, Floor, Room } from '../../components/map/map';
 import { OccupancyChart } from '../../components/analytics/occupancy-chart';
 import { EventDetails } from '../../models/events';
-import { DatePipe } from '@angular/common';
 
 @Component({
-  imports: [Map, OccupancyChart, RouterLink, DatePipe,],
+  imports: [Map, OccupancyChart, RouterLink, DatePipe],
   selector: 'app-event',
   styleUrl: './event.css',
   templateUrl: './event.html',
