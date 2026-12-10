@@ -38,6 +38,51 @@
 
         @if (expanded()) {
         <aside class="map-sidebar" aria-label="Room occupancy details">
+
+            <div class="map-peak-summary">
+                <h3>Historical occupancy peaks</h3>
+
+                @if (peakSummary.isLoading()) {
+                <p>Loading occupancy statistics…</p>
+                } @else if (peakSummary.error()) {
+                <p>Unable to load occupancy statistics.</p>
+                } @else if (peakSummary.hasValue()) {
+
+                <div class="map-room-row">
+                    <strong>Entire venue</strong>
+
+                    @if (peakSummary.value().venue.peak; as peak) {
+                    <span>{{ peak.population }} people</span>
+                    <small>
+                        {{ peak.timestamp | date:'d MMM y, HH:mm' }}
+                    </small>
+                    } @else {
+                    <span>Insufficient readings</span>
+                    }
+                </div>
+
+                <div class="map-room-row">
+                    <strong>
+                        {{ currentFloor()?.name ?? 'Selected floor' }}
+                    </strong>
+
+                    @if (selectedFloorPeak()?.peak; as peak) {
+                    <span>{{ peak.population }} people</span>
+                    <small>
+                        {{ peak.timestamp | date:'d MMM y, HH:mm' }}
+                    </small>
+                    } @else {
+                    <span>Insufficient readings</span>
+                    }
+                </div>
+
+                <p class="map-sidebar-subtitle">
+                    Venue: {{ peakSummary.value().venue.floor_count }}
+                    floors · {{ peakSummary.value().venue.room_count }} rooms
+                </p>
+                }
+            </div>
+
             <h3>{{ currentFloor()?.name ?? 'Floor' }} occupancy</h3>
             <p class="map-sidebar-subtitle">Readings at the selected timeline position</p>
             @if (rooms.isLoading()) {

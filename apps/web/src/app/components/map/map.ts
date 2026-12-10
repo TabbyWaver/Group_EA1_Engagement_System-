@@ -52,7 +52,26 @@ export interface Floor {
     name: string;
     permissions: Permissions;
 }
-// ---------------------------------------------------------------------------
+
+interface OccupancyPeak {
+    population: number;
+    timestamp: string;
+}
+
+interface FloorPeakSummary {
+    id: number;
+    name: string;
+    peak: OccupancyPeak | null;
+}
+
+interface EventPeakSummary {
+    venue: {
+        peak: OccupancyPeak | null;
+        floor_count: number;
+        room_count: number;
+    };
+    floors: FloorPeakSummary[];
+}
 
 const GREEN = new THREE.Color('#2ecc40');
 const RED = new THREE.Color('#ff2020');
@@ -118,6 +137,27 @@ export class Map {
     private ngZone = inject(NgZone);
 
     event_id = input<number>();
+
+    peakSummary = httpResource<EventPeakSummary>(() => {
+        const id = this.event_id();
+
+        return id == null
+            ? undefined
+            : `/api/events/${encodeURIComponent(id)}/occupancy-peaks`;
+    });
+
+    selectedFloorPeak = computed(() => {
+        const floor = this.currentFloor();
+
+        if (!floor || !this.peakSummary.hasValue()) {
+            return null;
+        }
+
+        return this.peakSummary.value().floors.find(
+            item => Number(item.id) === Number(floor.id)
+        ) ?? null;
+    });
+
 
     expanded = signal(false);
 
