@@ -6,10 +6,9 @@ import { Map } from '../../components/map/map';
 import { OccupancyChart } from '../../components/analytics/occupancy-chart';
 import { mockAnalyticsRoom } from '../../components/analytics/analytics.mock';
 import { EventDetails } from '../../models/events';
-import { DatePipe } from '@angular/common';
 
 @Component({
-  imports: [Map, OccupancyChart, RouterLink, DatePipe,],
+  imports: [Map, OccupancyChart, RouterLink],
   selector: 'app-event',
   styleUrl: './event.css',
   templateUrl: './event.html',

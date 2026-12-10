@@ -6,10 +6,10 @@
 <div class="control-container">
     <div class="map-timeline-control">
         <div style="cursor: pointer;" (click)="playitnowIdareyou()">▶</div>
-        <div style="cursor: pointer;" (click)="stopitnowIdareyou()">||</div>
+        <div style="cursor: pointer;" (click)="stopitnowIdareyou()">II</div>
         <div>{{ (currentTime() | date:'dd/MM/yyyy') ?? '--/--/----' }}</div>
-        <div>{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
-        <!-- [max] must come before [value], or the browser clamps value to the default max of 100 -->
+        <div style="width: 45px;">{{ (currentTime() | date:'HH:mm') ?? '--:--' }}</div>
+        <!-- Outright style used to stop dynamic content shaking the bar and causing epilepsy and death. -->
         <input
             type="range"
             min="0"
