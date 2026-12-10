@@ -1,66 +1,105 @@
 <main class="event-page">
-  <a class="back-link" routerLink="/home">
-    <span aria-hidden="true">←</span> Back to events
-  </a>
+    <a class="back-link" routerLink="/home">
+        <span aria-hidden="true">←</span> Back to events
+    </a>
 
-  @if (event.isLoading()) {
+    @if (event.isLoading()) {
     <div class="skeleton-stack" aria-busy="true" aria-label="Loading event">
-      <span class="skeleton skeleton-hero"></span>
-      <span class="skeleton skeleton-panel"></span>
+        <span class="skeleton skeleton-hero"></span>
+        <span class="skeleton skeleton-panel"></span>
     </div>
-  } @else if (event.error()) {
+    } @else if (event.error()) {
     <div class="panel state-card">
-      <span class="state-icon" aria-hidden="true">!</span>
-      <strong>Couldn't load this event</strong>
-      <p>It may have been removed, or you may not have access to it.</p>
-      <a class="btn btn-primary" routerLink="/home">Back to events</a>
+        <span class="state-icon" aria-hidden="true">!</span>
+        <strong>Couldn't load this event</strong>
+        <p>It may have been removed, or you may not have access to it.</p>
+        <a class="btn btn-primary" routerLink="/home">Back to events</a>
     </div>
-  } @else {
+    } @else {
     @if (event.value(); as e) {
-      <header class="event-hero">
+    <header class="event-hero">
         <span class="eyebrow">Event</span>
         <h1>{{ e.name }}</h1>
 
         <div class="event-meta">
-          <span class="meta-chip">
-            <span aria-hidden="true">◷</span>
-            {{ e.date_and_time }}
-          </span>
-          <span class="meta-chip meta-chip-brand">
-            <span aria-hidden="true">●</span>
-            Access: {{ e.permissions }}
-          </span>
+            <span class="meta-chip">
+                <span aria-hidden="true">◷</span>
+                {{ e.date_and_time | date: 'EEE d MMM y, HH:mm' }}
+            </span>
+            <span class="meta-chip meta-chip-brand">
+                <span aria-hidden="true">●</span>
+                Access: {{ e.permissions }}
+            </span>
         </div>
-      </header>
+    </header>
 
-      <section class="panel" aria-labelledby="venue-title">
+    <section class="panel" aria-labelledby="venue-title">
         <div class="panel-header">
-          <div>
-            <span class="eyebrow">Venue</span>
-            <h2 id="venue-title">Venue overview</h2>
-            <p>Explore the venue layout and occupancy across floors.</p>
-          </div>
+            <div>
+                <span class="eyebrow">Venue</span>
+                <h2 id="venue-title">Venue overview</h2>
+                <p>Explore the venue layout and recorded activity across floors.</p>
+            </div>
         </div>
 
         <div class="panel-body">
-          <app-map [event_id]="event_id()" />
+            <app-map [event_id]="event_id()" />
         </div>
-      </section>
+    </section>
 
-      <section class="panel" aria-labelledby="analytics-title">
+    <section class="panel" aria-labelledby="analytics-title">
         <div class="panel-header">
-          <div>
-            <span class="eyebrow">Analytics</span>
-            <h2 id="analytics-title">Attendance analytics</h2>
-            <p>Occupancy over time for a sample room.</p>
-          </div>
-          <span class="badge">Simulated data</span>
+            <div>
+                <span class="eyebrow">Analytics</span>
+                <h2 id="analytics-title">Attendance analytics</h2>
+                <p>Explore historical room activity for the selected event.</p>
+            </div>
+            <span class="badge">Simulated data</span>
         </div>
 
         <div class="panel-body">
-          <app-occupancy-chart [room]="mockRoom" />
+            @if (floors.isLoading()) {
+            <p>Loading floors...</p>
+            } @else if (floors.error()) {
+            <p>Couldn't load the floors.</p>
+            } @else if (floors.value()?.length) {
+
+            <div class="analytics-controls">
+                <label>
+                    Floor
+                    <select #floorSelect [value]="currentFloor()?.id ?? ''" (change)="selectFloor(floorSelect.value)">
+                        @for (floor of floors.value() ?? []; track floor.id) {
+                        <option [value]="floor.id">{{ floor.name }}</option>
+                        }
+                    </select>
+                </label>
+
+                <label>
+                    Room
+                    <select #roomSelect [value]="currentRoom()?.id ?? ''" (change)="selectRoom(roomSelect.value)"
+                        [disabled]="rooms.isLoading() || !rooms.value()?.length">
+                        @for (room of rooms.value() ?? []; track room.id) {
+                        <option [value]="room.id">{{ room.name }}</option>
+                        }
+                    </select>
+                </label>
+            </div>
+
+            @if (rooms.isLoading()) {
+            <p>Loading room activity...</p>
+            } @else if (rooms.error()) {
+            <p>Couldn't load room activity.</p>
+            } @else if (currentRoom(); as room) {
+            <app-occupancy-chart [room]="room" />
+            } @else {
+            <p>No rooms available on this floor.</p>
+            }
+
+            } @else {
+            <p>No floors available for this event.</p>
+            }
         </div>
-      </section>
+    </section>
     }
-  }
+    }
 </main>
