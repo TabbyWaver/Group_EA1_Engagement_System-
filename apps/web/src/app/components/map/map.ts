@@ -106,7 +106,7 @@ function paintRoom(room: RoomMesh, t: number | null) {
 }
 
 @Component({
-    imports: [Selector, DatePipe],
+    imports: [Selector, DatePipe], // Add FormsModule here
     selector: 'app-map',
     styleUrl: './map.css',
     templateUrl: './map.html',
@@ -138,8 +138,11 @@ export class Map {
         return Number.isNaN(end) ? 0 : Math.max(0, Math.round((end - start) / 60_000));
     });
 
-    // Slider value: minutes since the event started. Resets to 0 when the event changes.
-    offsetMinutes = linkedSignal({ source: this.event_id, computation: () => 0 });
+    offsetMinutes = linkedSignal({
+        source: this.event_id,
+        computation: () => 0,
+    });
+
 
     // The moment the slider points at, in epoch ms (null until the event has loaded)
     private currentMs = computed(() => {
@@ -194,20 +197,20 @@ export class Map {
             const duration = this.durationMinutes();
 
             if (duration <= 0) {
-                this.pausePlayback();
+                this.stopitnowidareyou();
                 return;
             }
 
             this.offsetMinutes.set(Math.min(next, duration));
 
             if (next >= duration) {
-                this.pausePlayback();
+                this.stopitnowidareyou();
             }
         }, 100);
 
     }
 
-    pausePlayback() {
+    stopitnowidareyou() {
         if (this.playbackTimer !== null) {
             clearInterval(this.playbackTimer);
             this.playbackTimer = null;
@@ -217,7 +220,7 @@ export class Map {
     }
 
     onScrub(event: Event) {
-        this.pausePlayback();
+        this.stopitnowidareyou();
 
         this.offsetMinutes.set(
             (event.target as HTMLInputElement).valueAsNumber
@@ -277,6 +280,8 @@ export class Map {
             if (!this.ready()) return;
             for (const room of this.roomMeshes) paintRoom(room, now);
         });
+
+        this.destroyRef.onDestroy(() => this.stopitnowidareyou());
     }
 
     // Selector still emits a floor name; map it back to the floor's id
@@ -492,7 +497,7 @@ export class Map {
 
         // Free GPU resources when the component is removed (e.g. navigating away)
         this.destroyRef.onDestroy(() => {
-            this.pausePlayback();
+            this.stopitnowidareyou();
             renderer.setAnimationLoop(null);
             canvas.removeEventListener('pointermove', onPointerMove);
             canvas.removeEventListener('pointerleave', onPointerLeave);
