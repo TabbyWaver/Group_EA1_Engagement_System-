@@ -59,3 +59,11 @@ CREATE TABLE attendance (
     population    BIGINT       NOT NULL,
     time          TIMESTAMPTZ  NOT NULL
 );
+
+CREATE TABLE furniture (
+    id            BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    room_id       BIGINT       NOT NULL REFERENCES rooms(id),
+    typr          VARCHAR(100) NOT NULL,
+    posx          BIGINT       NOT NULL,
+    posy          BIGINT       NOT NULL
+);

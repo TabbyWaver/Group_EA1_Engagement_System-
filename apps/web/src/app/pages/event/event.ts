@@ -7,7 +7,7 @@ import { OccupancyChart } from '../../components/analytics/occupancy-chart';
 import { EventDetails } from '../../models/events';
 
 @Component({
-  imports: [Map, OccupancyChart, RouterLink, DatePipe],
+  imports: [Map, OccupancyChart, RouterLink],
   selector: 'app-event',
   styleUrl: './event.css',
   templateUrl: './event.html',
