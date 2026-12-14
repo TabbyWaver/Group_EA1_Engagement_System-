@@ -1,9 +1,9 @@
-import { Component, computed, input, linkedSignal, signal } from '@angular/core';
+import { Component, ElementRef, computed, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { AnalyticsRoom } from './analytics.models';
 import { getOccupancyHistory } from './analytics.utils';
 
 type TimeWindow = { start: number; end: number };
-type PlotPoint = { x: number; y: number; timestamp: number; population: number; label: string };
+type PlotPoint = { x: number; y: number; timestamp: number; population: number };
 let nextChartId = 0;
 
 @Component({
@@ -14,10 +14,11 @@ let nextChartId = 0;
     @if (expanded()) {
       <div class="chart-backdrop" aria-hidden="true" (click)="closeExpanded()"></div>
     }
-    <section class="chart-card" [class.expanded]="expanded()"
+    <section #chartDialog class="chart-card" [class.expanded]="expanded()"
              [attr.role]="expanded() ? 'dialog' : null"
              [attr.aria-modal]="expanded() ? 'true' : null"
-             [attr.aria-label]="expanded() ? 'Expanded occupancy chart for ' + room().name : null">
+             [attr.aria-label]="expanded() ? 'Expanded occupancy chart for ' + room().name : null"
+             (keydown)="onDialogKeydown($event)">
       <header class="chart-header">
         <div>
           <h2>Occupancy Over Time</h2>
@@ -25,7 +26,7 @@ let nextChartId = 0;
         </div>
         <div class="chart-header-actions">
           <span class="chart-badge">Occupancy</span>
-          <button type="button" class="expand-button" (click)="toggleExpanded()"
+          <button #expandButton type="button" class="expand-button" (click)="toggleExpanded()"
                   [attr.aria-label]="expanded() ? 'Close expanded chart' : 'Expand occupancy chart'"
                   [attr.title]="expanded() ? 'Close expanded chart' : 'Expand chart'">
             {{ expanded() ? '✕ Close' : '⛶ Expand' }}
@@ -36,15 +37,19 @@ let nextChartId = 0;
       @if (history().length > 0) {
         <div class="zoom-toolbar" aria-label="Chart time controls">
           <div class="zoom-actions">
+            <button type="button" (click)="panLeft()" [disabled]="!canPanLeft()" aria-label="Pan left" title="Pan earlier">◀</button>
+            <button type="button" (click)="panRight()" [disabled]="!canPanRight()" aria-label="Pan right" title="Pan later">▶</button>
             <button type="button" (click)="zoomIn()" [disabled]="!canZoomIn()" aria-label="Zoom in" title="Zoom in">+</button>
             <button type="button" (click)="zoomOut()" [disabled]="!canZoomOut()" aria-label="Zoom out" title="Zoom out">−</button>
             <button type="button" (click)="resetZoom()" [disabled]="!canZoomOut()" title="Show the full timeline">Show all</button>
           </div>
           <span class="time-range">{{ formatRange(view().start) }} – {{ formatRange(view().end) }}</span>
         </div>
-        <p class="zoom-hint">Drag the chart to move through time · Scroll over the chart to zoom</p>
+        <p class="zoom-hint">Drag to pan · Scroll to zoom · Focus chart and use ←/→ to inspect readings (Shift+←/→ to pan)</p>
 
-        <div class="chart-container">
+        <div class="chart-container" tabindex="0" role="group"
+             [attr.aria-label]="'Interactive occupancy chart for ' + room().name + '. Use Left and Right arrow keys to inspect readings.'"
+             (keydown)="onChartKeydown($event)">
           <svg viewBox="0 0 700 310" role="img" [attr.aria-label]="'Zoomable occupancy history for ' + room().name">
             <defs>
               <clipPath [attr.id]="plotClipId">
@@ -77,6 +82,12 @@ let nextChartId = 0;
                       fill="none" stroke="#5DFF00" stroke-width="3"
                       stroke-linecap="round" stroke-linejoin="round" pointer-events="none" />
 
+            @if (coordinates().length === 1) {
+              <circle class="single-point-marker"
+                      [attr.cx]="coordinates()[0].x" [attr.cy]="coordinates()[0].y"
+                      r="5" fill="#5DFF00" stroke="#ffffff" stroke-width="2" pointer-events="none" />
+            }
+
             <!-- Transparent interaction layer: clicking and dragging pans the time window. -->
             <rect x="70" y="35" width="600" height="200" fill="transparent" class="interaction-layer"
                   (pointerdown)="onPointerDown($event)"
@@ -95,7 +106,7 @@ let nextChartId = 0;
                 <rect [attr.x]="tooltipX()" [attr.y]="tooltipY()" width="176" height="57" rx="8"
                       fill="#102b35" stroke="#64748b" />
                 <text [attr.x]="tooltipX() + 12" [attr.y]="tooltipY() + 22" fill="#cbd5e1" font-size="12">
-                  {{ point.label }}
+                  {{ hoveredPointLabel() }}
                 </text>
                 <text [attr.x]="tooltipX() + 12" [attr.y]="tooltipY() + 43" fill="#ffffff"
                       font-size="15" font-weight="bold">{{ point.population }} people</text>
@@ -103,15 +114,36 @@ let nextChartId = 0;
             }
           </svg>
         </div>
+        <p class="chart-reading-status" aria-live="polite">
+          @if (hoveredPoint(); as point) {
+            Inspected reading: {{ hoveredPointLabel() }} — <strong>{{ point.population }} people</strong>
+          } @else {
+            Hover or focus the chart and press ←/→ to inspect individual readings.
+          }
+        </p>
 
         @if (expanded()) {
           <div class="expanded-stats" aria-label="Room occupancy summary">
-            <div><span>Peak recorded</span><strong>{{ peakReading()?.population ?? '—' }} people</strong>
+            <div><span>Peak (full event)</span><strong>{{ peakReading()?.population ?? '—' }} people</strong>
               @if (peakReading(); as peak) { <small>{{ formatRange(peak.timestamp) }}</small> }
             </div>
-            <div><span>Average recorded</span><strong>{{ averagePopulation() }} people</strong></div>
-            <div><span>Readings</span><strong>{{ history().length }}</strong></div>
+            <div><span>Average (full event)</span><strong>{{ averagePopulation() }} people</strong></div>
+            <div><span>Readings (full event)</span><strong>{{ history().length }}</strong></div>
             <div><span>Room capacity</span><strong>{{ room().max_occupancy }} people</strong></div>
+            @if (canZoomOut()) {
+              <div class="visible-range-summary">
+                <span>Visible range ({{ formatRange(view().start) }} – {{ formatRange(view().end) }})</span>
+                @if (visiblePeakReading(); as vPeak) {
+                  <small>
+                    Peak: <strong>{{ vPeak.population }} people</strong> ·
+                    Average: <strong>{{ visibleAveragePopulation() }} people</strong> ·
+                    Readings: <strong>{{ visibleHistory().length }}</strong>
+                  </small>
+                } @else {
+                  <small>No readings in visible range</small>
+                }
+              </div>
+            }
           </div>
         }
         <div class="chart-legend">
@@ -120,7 +152,7 @@ let nextChartId = 0;
         </div>
 
         <div class="chart-footer">
-          <span>Latest recorded: <strong>{{ latestPopulation() }}</strong> people</span>
+          <span>Latest recorded: <strong>{{ latestPopulation() }}</strong> people (full event)</span>
           <span>Capacity: <strong>{{ room().max_occupancy }}</strong></span>
         </div>
       } @else {
@@ -166,6 +198,8 @@ let nextChartId = 0;
     }
     .expanded-stats span, .expanded-stats small { font-size: 12px; color: #cbd5e1; }
     .expanded-stats strong { font-size: 17px; }
+    .expanded-stats .visible-range-summary { grid-column: 1 / -1; }
+    .expanded-stats .visible-range-summary strong { font-size: 13px; color: #ffffff; }
     @media (max-width: 700px) {
       .chart-card.expanded { inset: 1vh 1vw; }
       .expanded-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -195,7 +229,9 @@ let nextChartId = 0;
     .zoom-actions button:disabled { opacity: 0.35; cursor: not-allowed; }
     .time-range { color: #cbd5e1; font-size: 12px; }
     .zoom-hint { font-size: 11px; color: #aab9c9; margin: 8px 0 0; }
-    .chart-container { width: 100%; margin-top: 8px; }
+    .chart-container { width: 100%; margin-top: 8px; border-radius: 8px; }
+    .chart-container:focus-visible { outline: 2px solid #5DFF00; outline-offset: 2px; }
+    .chart-reading-status { font-size: 12px; color: #cbd5e1; margin: 6px 0 0; min-height: 1.4em; }
     svg { display: block; width: 100%; height: auto; }
     .interaction-layer { cursor: grab; touch-action: none; }
     .interaction-layer:active { cursor: grabbing; }
@@ -211,21 +247,82 @@ let nextChartId = 0;
   `]
 })
 export class OccupancyChart {
+  private chartDialog = viewChild<ElementRef<HTMLElement>>('chartDialog');
+  private expandButton = viewChild<ElementRef<HTMLButtonElement>>('expandButton');
+  private previouslyFocused: HTMLElement | null = null;
   readonly expanded = signal(false);
 
   toggleExpanded(): void {
-    this.expanded.update(value => !value);
+    if (this.expanded()) {
+      this.closeExpanded();
+      return;
+    }
+    this.previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    this.expanded.set(true);
+    queueMicrotask(() => {
+      this.expandButton()?.nativeElement.focus();
+    });
   }
 
   closeExpanded(): void {
+    if (!this.expanded()) return;
     this.expanded.set(false);
+    const restoreTarget = this.previouslyFocused ?? this.expandButton()?.nativeElement ?? null;
+    this.previouslyFocused = null;
+    queueMicrotask(() => restoreTarget?.focus());
+  }
+
+  onDialogKeydown(event: KeyboardEvent): void {
+    if (!this.expanded() || event.key !== 'Tab') return;
+    const container = this.chartDialog()?.nativeElement;
+    if (!container) return;
+    const focusables = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter(el => el.tabIndex >= 0);
+    if (focusables.length === 0) return;
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+
+    if (event.shiftKey) {
+      if (!active || active === first || !container.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !container.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   // An Angular host listener lets Escape close the overlay without creating
   // document-level listeners that persist after this component is destroyed.
   room = input.required<AnalyticsRoom>();
+  eventStart = input<string | null | undefined>(null);
+  eventEnd = input<string | null | undefined>(null);
   readonly plotClipId = `occupancy-plot-${++nextChartId}`;
-  readonly history = computed(() => getOccupancyHistory(this.room()));
+  readonly allHistory = computed(() => getOccupancyHistory(this.room()));
+  private readonly eventBounds = computed<TimeWindow | null>(() => {
+    const startRaw = this.eventStart();
+    const endRaw = this.eventEnd();
+    if (!startRaw || !endRaw) return null;
+    const start = Date.parse(startRaw);
+    const end = Date.parse(endRaw);
+    return Number.isFinite(start) && Number.isFinite(end) && start < end
+      ? { start, end }
+      : null;
+  });
+  readonly history = computed(() => {
+    const all = this.allHistory();
+    const bounds = this.eventBounds();
+    if (!bounds) return all;
+    return all.filter(point => point.timestamp >= bounds.start && point.timestamp <= bounds.end);
+  });
   readonly peakReading = computed(() => {
     const readings = this.history();
     return readings.length
@@ -241,7 +338,9 @@ export class OccupancyChart {
   readonly hoveredTimestamp = signal<number | null>(null);
 
   private readonly limits = computed(() => {
-    const data = this.history();
+    const bounds = this.eventBounds();
+    if (bounds) return bounds;
+    const data = this.allHistory();
     return data.length ? { start: data[0].timestamp, end: data[data.length - 1].timestamp } : { start: 0, end: 0 };
   });
 
@@ -253,6 +352,7 @@ export class OccupancyChart {
     const width = Math.min(span, Math.max(2 * 60 * 60_000, span * 0.25));
     // Begin with a readable window around the busiest reading.
     const data = this.history();
+    if (!data.length) return { start, end };
     let peak = data[0];
     for (const reading of data) if (reading.population > peak.population) peak = reading;
     const left = this.clamp(peak.timestamp - width / 2, start, end - width);
@@ -265,42 +365,154 @@ export class OccupancyChart {
   });
   readonly canZoomIn = computed(() => (this.view().end - this.view().start) > this.minDuration() + 1);
   readonly canZoomOut = computed(() => (this.view().end - this.view().start) < (this.limits().end - this.limits().start) - 1);
+  readonly canPanLeft = computed(() => this.view().start > this.limits().start + 1);
+  readonly canPanRight = computed(() => this.view().end < this.limits().end - 1);
+
+  readonly visibleHistory = computed(() => {
+    const { start, end } = this.view();
+    return this.history().filter(point => point.timestamp >= start && point.timestamp <= end);
+  });
+  readonly visiblePeakReading = computed(() => {
+    const readings = this.visibleHistory();
+    if (!readings.length) return null;
+    let peak = readings[0];
+    for (let i = 1; i < readings.length; i++) {
+      if (readings[i].population > peak.population) peak = readings[i];
+    }
+    return peak;
+  });
+  readonly visibleAveragePopulation = computed(() => {
+    const readings = this.visibleHistory();
+    if (!readings.length) return 0;
+    let sum = 0;
+    for (const reading of readings) sum += reading.population;
+    return Math.round(sum / readings.length);
+  });
 
   readonly maxPopulation = computed(() => {
-    const largest = Math.max(1, Number(this.room().max_occupancy) || 0, ...this.history().map(p => p.population));
+    let largest = Math.max(1, Number(this.room().max_occupancy) || 0);
+    for (const point of this.history()) {
+      if (point.population > largest) largest = point.population;
+    }
     return Math.ceil(largest / 4) * 4;
   });
 
   readonly coordinates = computed<PlotPoint[]>(() => {
-    const readings = this.history();
+    const readings = this.allHistory();
     const { start, end } = this.view();
     if (!readings.length) return [];
-    const span = Math.max(1, end - start);
-    // Keep one reading outside each edge so the line continues to the boundary.
-    let first = readings.findIndex(r => r.timestamp >= start);
-    if (first < 0) first = readings.length;
-    let last = first;
-    while (last < readings.length && readings[last].timestamp <= end) last++;
+    const span = end - start;
+    const maxPop = this.maxPopulation();
+    if (span <= 0) {
+      const point = readings[0];
+      return [{
+        x: 370,
+        y: 235 - point.population / maxPop * 200,
+        timestamp: point.timestamp,
+        population: point.population,
+      }];
+    }
+    // Binary search for the visible window, keeping one reading outside each edge
+    // so the step-hold continues cleanly across boundaries.
+    let lo = 0, hi = readings.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (readings[mid].timestamp < start) lo = mid + 1;
+      else hi = mid;
+    }
+    const first = lo;
+    lo = first;
+    hi = readings.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (readings[mid].timestamp <= end) lo = mid + 1;
+      else hi = mid;
+    }
+    const last = lo;
     const from = Math.max(0, first - 1);
     const to = Math.min(readings.length, last + 1);
-    return readings.slice(from, to).map(r => ({
-      x: 70 + (r.timestamp - start) / span * 600,
-      y: 235 - r.population / this.maxPopulation() * 200,
-      timestamp: r.timestamp,
-      population: r.population,
-      label: new Date(r.timestamp).toLocaleString([], {
-        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
-      })
-    }));
+    const out: PlotPoint[] = new Array(to - from);
+    for (let i = from; i < to; i++) {
+      const r = readings[i];
+      out[i - from] = {
+        x: 70 + (r.timestamp - start) / span * 600,
+        y: 235 - r.population / maxPop * 200,
+        timestamp: r.timestamp,
+        population: r.population,
+      };
+    }
+    return out;
   });
 
-  readonly chartPoints = computed(() => this.coordinates().map(p => `${p.x},${p.y}`).join(' '));
+  readonly chartPoints = computed(() => {
+    const coords = this.coordinates();
+    if (!coords.length) return '';
+    if (coords.length === 1) return `${coords[0].x},${coords[0].y}`;
+    const pts: string[] = [];
+    if (coords.length <= 1200) {
+      for (let i = 0; i < coords.length; i++) {
+        const p = coords[i];
+        if (i > 0) {
+          // Hold the previous recorded population horizontally until the next snapshot.
+          pts.push(`${p.x},${coords[i - 1].y}`);
+        }
+        pts.push(`${p.x},${p.y}`);
+      }
+    } else {
+      // Bucket dense histories by horizontal pixel column while preserving
+      // step-hold continuity and vertical min/max excursions.
+      let bucketCol = Math.floor(coords[0].x);
+      let prevY = coords[0].y;
+      let firstX = coords[0].x;
+      let minY = coords[0].y;
+      let maxY = coords[0].y;
+      let lastX = coords[0].x;
+      let lastY = coords[0].y;
+      pts.push(`${firstX},${prevY}`);
+
+      const flushBucket = () => {
+        if (minY !== prevY) pts.push(`${firstX},${minY}`);
+        if (maxY !== minY) pts.push(`${firstX},${maxY}`);
+        if (lastY !== maxY) pts.push(`${lastX},${lastY}`);
+        prevY = lastY;
+      };
+
+      for (let i = 1; i < coords.length; i++) {
+        const p = coords[i];
+        const col = Math.floor(p.x);
+        if (col === bucketCol) {
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+          lastX = p.x;
+          lastY = p.y;
+        } else {
+          flushBucket();
+          pts.push(`${p.x},${prevY}`);
+          bucketCol = col;
+          firstX = p.x;
+          minY = p.y;
+          maxY = p.y;
+          lastX = p.x;
+          lastY = p.y;
+        }
+      }
+      flushBucket();
+    }
+    const last = coords[coords.length - 1];
+    if (last.x < 670) {
+      pts.push(`670,${last.y}`);
+    }
+    return pts.join(' ');
+  });
   readonly yTicks = computed(() => Array.from({ length: 5 }, (_, i) => ({
     value: (this.maxPopulation() / 4) * i,
     y: 235 - i * 50
   })));
   readonly xTicks = computed(() => {
     const { start, end } = this.view();
+    if (end <= start) {
+      return [{ x: 370, label: this.formatTime(start) }];
+    }
     return Array.from({ length: 5 }, (_, i) => ({
       x: 70 + i * 150,
       label: this.formatTime(start + (end - start) * i / 4)
@@ -311,8 +523,24 @@ export class OccupancyChart {
     return Number.isFinite(capacity) && capacity > 0
       ? 235 - capacity / this.maxPopulation() * 200 : null;
   });
-  readonly hoveredPoint = computed(() => this.coordinates().find(p =>
-    p.timestamp === this.hoveredTimestamp() && p.x >= 70 && p.x <= 670) ?? null);
+  readonly hoveredPoint = computed(() => {
+    const target = this.hoveredTimestamp();
+    if (target === null) return null;
+    const coords = this.coordinates();
+    let lo = 0, hi = coords.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      const p = coords[mid];
+      if (p.timestamp === target) return p.x >= 70 && p.x <= 670 ? p : null;
+      if (p.timestamp < target) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    return null;
+  });
+  readonly hoveredPointLabel = computed(() => {
+    const point = this.hoveredPoint();
+    return point ? this.formatRange(point.timestamp) : '';
+  });
   readonly tooltipX = computed(() => {
     const point = this.hoveredPoint();
     return point ? this.clamp(point.x + 12, 70, 514) : 70;
@@ -327,9 +555,69 @@ export class OccupancyChart {
 
   zoomIn(): void { this.zoomBy(0.5); }
   zoomOut(): void { this.zoomBy(2); }
+  panLeft(): void { this.panBy(-0.2); }
+  panRight(): void { this.panBy(0.2); }
   resetZoom(): void {
     this.hoveredTimestamp.set(null);
     this.view.set({ ...this.limits() });
+  }
+
+  private panBy(fraction: number): void {
+    const bounds = this.limits();
+    const current = this.view();
+    const width = current.end - current.start;
+    if (width <= 0 || bounds.end <= bounds.start) return;
+    const nextStart = this.clamp(current.start + width * fraction, bounds.start, bounds.end - width);
+    this.hoveredTimestamp.set(null);
+    this.view.set({ start: nextStart, end: nextStart + width });
+  }
+
+  onChartKeydown(event: KeyboardEvent): void {
+    if (event.shiftKey && event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.panLeft();
+      return;
+    }
+    if (event.shiftKey && event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.panRight();
+      return;
+    }
+    if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      this.zoomIn();
+      return;
+    }
+    if (event.key === '-') {
+      event.preventDefault();
+      this.zoomOut();
+      return;
+    }
+    if (event.key === '0') {
+      event.preventDefault();
+      this.resetZoom();
+      return;
+    }
+
+    const visible = this.coordinates().filter(p => p.x >= 70 && p.x <= 670);
+    if (!visible.length) return;
+    const currentIdx = visible.findIndex(p => p.timestamp === this.hoveredTimestamp());
+
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      const next = currentIdx < 0 ? 0 : Math.min(visible.length - 1, currentIdx + 1);
+      this.hoveredTimestamp.set(visible[next].timestamp);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      const prev = currentIdx < 0 ? visible.length - 1 : Math.max(0, currentIdx - 1);
+      this.hoveredTimestamp.set(visible[prev].timestamp);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      this.hoveredTimestamp.set(visible[0].timestamp);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      this.hoveredTimestamp.set(visible[visible.length - 1].timestamp);
+    }
   }
 
   private zoomBy(factor: number, anchorFraction = 0.5): void {
@@ -377,9 +665,17 @@ export class OccupancyChart {
       }
     }
     const x = 70 + this.clamp((event.clientX - rect.left) / rect.width, 0, 1) * 600;
+    const coords = this.coordinates();
+    let lo = 0, hi = coords.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (coords[mid].x < x) lo = mid + 1;
+      else hi = mid;
+    }
     let closest: PlotPoint | null = null;
     let smallestDistance = Infinity;
-    for (const point of this.coordinates()) {
+    for (let i = Math.max(0, lo - 1); i <= Math.min(coords.length - 1, lo); i++) {
+      const point = coords[i];
       if (point.x < 70 || point.x > 670) continue;
       const distance = Math.abs(point.x - x);
       if (distance < smallestDistance) { smallestDistance = distance; closest = point; }

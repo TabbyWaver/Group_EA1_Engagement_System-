@@ -7,7 +7,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { map } from 'rxjs/operators';
+import { map, shareReplay } from 'rxjs/operators';
 import { describe } from 'node:test';
 import { color } from 'three/src/nodes/tsl/TSLCore.js';
 
@@ -36,7 +36,8 @@ export class Home {
 
     ngOnInit() {
         this.events$ = this.http.get<Event[]>('/api/events').pipe(
-            map(events => events.map(e => ({ title: e.name, description: e.date_and_time, permissions: e.permissions, url: "/event/" + encodeURIComponent(e.id), colour: "red" })))
+            map(events => events.map(e => ({ title: e.name, description: e.date_and_time, permissions: e.permissions, url: "/event/" + encodeURIComponent(e.id), colour: "red" }))),
+            shareReplay({ bufferSize: 1, refCount: true })
         );
     }
 

@@ -2,6 +2,7 @@ import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, HostListener, 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import type { Subscription } from 'rxjs';
 import {
   Floor,
   LayoutJson,
@@ -11,7 +12,7 @@ import {
   Segment,
   boundsOf,
   controlLines,
-  doorCommands,
+  cutDoor,
   floorsToJson,
   formatLayoutJson,
   jsonToFloors,
@@ -88,17 +89,34 @@ export class Editor implements OnInit, AfterViewInit {
 
   // API / persistence
   layouts: LayoutSummary[] = [];
-  layoutId: number | null = null;
+  private listRequest?: Subscription;
+  // Only a successful load or save can attach the drawing to a persisted record.
+  private persisted: Pick<LayoutSummary, 'id' | 'title'> | null = null;
+  pendingLoad: { id: number } | null = null;
   title = '';
   date = new Date().toISOString().slice(0, 10);
   saving = false;
+  deleting = false;
   apiOnline = false;
+
+  get layoutId(): number | null {
+    return this.persisted?.id ?? null;
+  }
+
+  get writing(): boolean {
+    return this.saving || this.deleting;
+  }
+
+  get canWrite(): boolean {
+    return this.apiOnline && !this.pendingLoad && !this.writing;
+  }
 
   // UI
   status = '';
   statusIsError = false;
   importOpen = false;
   importText = '';
+  importError = '';
 
   toast: { text: string; kind: 'saving' | 'saved' | 'error' } | null = null;
   private toastTimer?: ReturnType<typeof setTimeout>;
@@ -119,7 +137,7 @@ export class Editor implements OnInit, AfterViewInit {
 
 
   ngOnInit(): void {
-    this.loadJson(SAMPLE_LAYOUT, false);
+    this.loadJson(SAMPLE_LAYOUT, 'sample');
     this.title = 'New Event';
     this.refreshList();
   }
@@ -322,19 +340,24 @@ export class Editor implements OnInit, AfterViewInit {
   }
 
   deleteLayout(): void {
-  if (this.layoutId === null) return;
-  if (!confirm(`Permanently delete "${this.title}"? This can't be undone.`)) return;
-  this.api.delete(this.layoutId).subscribe({
-    next: () => {
-      this.layoutId = null;
-      this.showToast('Event deleted', 'saved', 3000);
-      this.refreshList();
-    },
-    error: (e) => this.showToast(`Couldn't delete: ${this.errMsg(e)}`, 'error', 6000),
-  });
-}
-
-
+    const target = this.persisted;
+    if (!this.canWrite || !target) return;
+    const label = `"${target.title}" (event #${target.id})`;
+    if (!confirm(`Permanently delete ${label}? This can't be undone.`)) return;
+    this.deleting = true;
+    this.api.delete(target.id).subscribe({
+      next: () => {
+        this.deleting = false;
+        this.persisted = null;
+        this.showToast(`Deleted ${label}`, 'saved', 3000);
+        this.refreshList();
+      },
+      error: (e) => {
+        this.deleting = false;
+        this.showToast(`Couldn't delete: ${this.errMsg(e)}`, 'error', 6000);
+      },
+    });
+  }
 
   setCoord(ci: number, pi: number, axis: 0 | 1, value: number | null): void {
     const c = this.room?.commands[ci];
@@ -495,9 +518,9 @@ export class Editor implements OnInit, AfterViewInit {
     const seg = this.segs[si];
     if (!room || !seg) return;
     try {
-      const repl = doorCommands(seg, this.toSvg(e), this.doorWidth, this.precision);
+      const commands = cutDoor(room.commands, seg, this.toSvg(e), this.doorWidth, this.precision);
       this.checkpoint();
-      room.commands.splice(seg.cmdIndex, 1, ...repl);
+      room.commands = commands;
       this.selectedCmd = null;
       this.changed();
       this.setStatus(`Added a ${this.doorWidth} wide door to ${room.name}. Remember to cut the matching door in the room on the other side.`);
@@ -609,38 +632,50 @@ export class Editor implements OnInit, AfterViewInit {
   }
 
 
-  private loadJson(json: unknown, recordUndo = true): boolean {
+  private loadJson(json: unknown, source: 'sample' | 'import' | 'saved'): boolean {
+    let floors: Floor[];
     try {
-      const { floors, errors } = jsonToFloors(json);
-      if (recordUndo) this.checkpoint();
-      this.floors = floors;
-      this.floorIdx = Math.max(0, floors.length - 1);
-      this.roomIdx = 0;
-      this.selectedCmd = null;
-      this.rawDraft = null;
-      this.changed();
-      if (this.canvasRef) this.fitView();
-      if (errors.length) this.setStatus(`Loaded with problems: ${errors.join('; ')}`, true);
-      return true;
+      const parsed = jsonToFloors(json);
+      const errors = parsed.errors;
+      if (errors.length) {
+        const more = errors.length > 3 ? ` (+${errors.length - 3} more)` : '';
+        throw new Error(errors.slice(0, 3).join('; ') + more);
+      }
+      floors = parsed.floors;
     } catch (e) {
-      this.setStatus((e as Error).message, true);
+      this.setStatus(`Couldn't load layout: ${(e as Error).message}`, true);
       return false;
     }
+
+    // Do not alter the drawing or either history stack until every room is valid.
+    if (source === 'import') this.checkpoint();
+    this.floors = floors;
+    this.floorIdx = Math.max(0, floors.length - 1);
+    this.roomIdx = 0;
+    this.selectedCmd = null;
+    this.rawDraft = null;
+    this.changed();
+    if (this.canvasRef) this.fitView();
+    return true;
   }
 
   applyImport(): void {
+    this.importError = '';
     let text = this.importText.trim().replace(/::jsonb\s*,?$/i, '').trim();
     if (text.startsWith("'") && text.endsWith("'")) text = text.slice(1, -1).replace(/''/g, "'");
     let json: unknown;
     try {
       json = JSON.parse(text);
     } catch (e) {
-      return this.setStatus(`That isn't valid JSON: ${(e as Error).message}`, true);
+      this.importError = `That isn't valid JSON: ${(e as Error).message}`;
+      return this.setStatus(this.importError, true);
     }
-    if (this.loadJson(json)) {
+    if (this.loadJson(json, 'import')) {
       this.importOpen = false;
       this.importText = '';
       this.setStatus('Layout imported');
+    } else {
+      this.importError = this.status;
     }
   }
 
@@ -656,7 +691,8 @@ export class Editor implements OnInit, AfterViewInit {
 
 
   refreshList(): void {
-    this.api.list().subscribe({
+    this.listRequest?.unsubscribe();
+    this.listRequest = this.api.list().subscribe({
       next: (rows) => {
         this.layouts = rows;
         this.apiOnline = true;
@@ -670,40 +706,84 @@ export class Editor implements OnInit, AfterViewInit {
   }
 
   loadLayout(id: number | null): void {
-    this.layoutId = id;
-    if (id === null) return;
+    if (this.writing) return;
+    if (id === null) {
+      this.pendingLoad = null;
+      this.persisted = null;
+      this.setStatus('New layout');
+      return;
+    }
+
+    // Compare request identity, not just IDs: the user can select A → B → A.
+    const request = { id };
+    this.pendingLoad = request;
+    // Record the pending ngModel value even if a fast failure precedes the next render.
+    // Otherwise Angular sees an unchanged binding and leaves the failed option selected.
+    this.cdr.detectChanges();
     this.api.get(id).subscribe({
       next: (rec: LayoutRecord) => {
+        if (this.pendingLoad !== request) return;
+        this.pendingLoad = null;
+        if (rec?.id !== id || typeof rec.title !== 'string') {
+          this.setStatus("Couldn't load layout: unexpected event record", true);
+          return;
+        }
+        if (!this.loadJson(rec.layout, 'saved')) return;
+        this.persisted = { id, title: rec.title };
         this.title = rec.title;
-        this.date = String(rec.date);
-        this.loadJson(rec.layout);
+        this.date = this.toDateInputValue(rec);
         this.undoStack = [];
         this.redoStack = [];
         this.setStatus(`Loaded "${rec.title}"`);
       },
-      error: (e) => this.setStatus(`Couldn't load layout: ${this.errMsg(e)}`, true),
+      error: (e) => {
+        if (this.pendingLoad !== request) return;
+        this.pendingLoad = null;
+        this.setStatus(`Couldn't load layout: ${this.errMsg(e)}`, true);
+      },
     });
   }
 
   save(): void {
-  if (!this.title.trim()) return this.setStatus('Give the layout a title before saving', true);
-  const input = { title: this.title.trim(), date: this.date, layout: floorsToJson(this.floors, this.precision) };
-  this.saving = true;
-  this.showToast('Saving...', 'saving');
-  const req = this.layoutId !== null ? this.api.update(this.layoutId, input) : this.api.create(input);
-  req.subscribe({
-    next: (rec) => {
-      this.saving = false;
-      this.layoutId = rec.id;
-      this.showToast('Saved!', 'saved', 3000);
-      this.refreshList();
-    },
-    error: (e) => {
-      this.saving = false;
-      this.showToast(`Couldn't save: ${this.errMsg(e)}`, 'error', 6000);
-    },
-  });
-}
+    if (!this.canWrite) return;
+    if (!this.title.trim()) return this.setStatus('Give the layout a title before saving', true);
+    const target = this.persisted;
+    const input = { title: this.title.trim(), date: this.date, layout: floorsToJson(this.floors, this.precision) };
+    this.saving = true;
+    this.showToast(target ? `Saving "${target.title}" (event #${target.id})…` : 'Saving new event…', 'saving');
+    const req = target ? this.api.update(target.id, input) : this.api.create(input);
+    req.subscribe({
+      next: (rec) => {
+        this.saving = false;
+        if (!Number.isInteger(rec?.id) || rec.id <= 0 || (target && rec.id !== target.id) || typeof rec.title !== 'string') {
+          this.showToast("Couldn't confirm save: unexpected event record", 'error', 6000);
+          return;
+        }
+        this.persisted = { id: rec.id, title: rec.title };
+        this.showToast(`Saved "${rec.title}" (event #${rec.id})`, 'saved', 3000);
+        this.refreshList();
+      },
+      error: (e) => {
+        this.saving = false;
+        this.showToast(`Couldn't save: ${this.errMsg(e)}`, 'error', 6000);
+      },
+    });
+  }
+
+  private toDateInputValue(rec: Pick<LayoutSummary, 'date' | 'start_time'>): string {
+    if (rec.start_time) {
+      const ms = Date.parse(rec.start_time);
+      if (!Number.isNaN(ms)) return new Date(ms).toISOString().slice(0, 10);
+    }
+    const raw = String(rec.date ?? '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? '' : new Date(ms).toISOString().slice(0, 10);
+  }
+
+  formatLayoutDate(rec: Pick<LayoutSummary, 'date' | 'start_time'>): string {
+    return this.toDateInputValue(rec) || String(rec.date ?? '');
+  }
 
   private errMsg(e: any): string {
     return e?.error?.error ?? e?.message ?? 'unknown error';

@@ -7,16 +7,27 @@ import {
 export function getOccupancyHistory(
   room: AnalyticsRoom
 ): RoomOccupancyPoint[] {
-  return (room.occupancy ?? [])
-    .map(reading => ({
-      timestamp: new Date(reading.time).getTime(),
-      population: Number(reading.population)
-    }))
-    .filter(point =>
-      Number.isFinite(point.timestamp) &&
-      Number.isFinite(point.population) &&
-      point.population >= 0
-    )
+  // Collapse same-timestamp conflicts deterministically (independent of SQL order)
+  // by keeping the higher recorded population when no revision identifier exists.
+  const byTimestamp = new Map<number, number>();
+  for (const reading of room.occupancy ?? []) {
+    const timestamp = new Date(reading.time).getTime();
+    const population = Number(reading.population);
+    if (
+      !Number.isFinite(timestamp) ||
+      !Number.isFinite(population) ||
+      population < 0
+    ) {
+      continue;
+    }
+    const existing = byTimestamp.get(timestamp);
+    if (existing === undefined || population > existing) {
+      byTimestamp.set(timestamp, population);
+    }
+  }
+
+  return Array.from(byTimestamp.entries())
+    .map(([timestamp, population]) => ({ timestamp, population }))
     .sort((a, b) => a.timestamp - b.timestamp);
 }
 

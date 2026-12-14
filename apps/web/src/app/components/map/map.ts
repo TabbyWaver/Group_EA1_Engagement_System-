@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { Selector } from '../selector/selector';
+import { ApiId, findById } from '../../models/events';
 
 type Point = { x: number; y: number };
 
@@ -17,14 +18,14 @@ type Permissions = string[];
 
 /** GET /api/events/[eventId] (only the fields the map uses) */
 export interface EventInfo {
-    id: number;
+    id?: ApiId;
     start_time: string; // ISO timestamp
     end_time: string;   // ISO timestamp
 }
 
 /** GET /api/rooms/[roomId]/activities */
 export interface Activity {
-    id: number;
+    id?: ApiId;
     name: string;
     start_time: string; // ISO timestamp
     end_time: string;   // ISO timestamp
@@ -33,10 +34,10 @@ export interface Activity {
 
 /** GET /api/floors/[floorId]/rooms */
 export interface Room {
-    id: number;
+    id: ApiId;
     name: string;
     shape: string; // SVG path data (was `svgpath`)
-    max_occupancy: number;
+    max_occupancy: number | string;
     permissions: Permissions;
     occupancy: OccupancyReading[];
 }
@@ -48,7 +49,7 @@ export interface OccupancyReading {
 
 /** GET /api/events/[eventId]/floors */
 export interface Floor {
-    id: number;
+    id: ApiId;
     name: string;
     permissions: Permissions;
 }
@@ -59,7 +60,7 @@ interface OccupancyPeak {
 }
 
 interface FloorPeakSummary {
-    id: number;
+    id: ApiId;
     name: string;
     peak: OccupancyPeak | null;
 }
@@ -86,15 +87,20 @@ function colourAt(t: number, target = new THREE.Color()) {
 /** [epochMs, population] pairs, sorted by time ascending */
 type Series = [number, number][];
 
-// Parse the API's readings once per room load, so scrubbing never parses dates
+// Parse the API's readings once per room load, so scrubbing never parses dates.
+// Collapse same-timestamp conflicts deterministically (independent of SQL order)
+// by keeping the higher recorded population when no revision identifier exists.
 function toSeries(readings: OccupancyReading[] | null | undefined): Series {
-    const series: Series = [];
+    const byTime = new globalThis.Map<number, number>();
     for (const r of readings ?? []) {
         const t = Date.parse(r.time);
         const p = Number(r.population);
-        if (!Number.isNaN(t) && Number.isFinite(p)) series.push([t, p]);
+        if (!Number.isNaN(t) && Number.isFinite(p) && p >= 0) {
+            const existing = byTime.get(t);
+            if (existing === undefined || p > existing) byTime.set(t, p);
+        }
     }
-    return series.sort((a, b) => a[0] - b[0]);
+    return Array.from(byTime.entries()).sort((a, b) => a[0] - b[0]);
 }
 
 // Last population at or before `t` (binary search), or null if there's no earlier reading
@@ -112,6 +118,68 @@ type RoomMesh = {
     series: Series;
     maxOccupancy: number;
 };
+
+// Dispose all owned geometries, materials and textures beneath an Object3D.
+function disposeObject3D(root: THREE.Object3D): void {
+    root.traverse(obj => {
+        if (obj instanceof THREE.Mesh) {
+            obj.geometry?.dispose();
+            const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const material of materials) {
+                if (!material) continue;
+                for (const value of Object.values(material)) {
+                    if (value instanceof THREE.Texture) {
+                        value.dispose();
+                    }
+                }
+                material.dispose();
+            }
+        } else if (obj instanceof THREE.Sprite) {
+            obj.material.map?.dispose();
+            obj.material.dispose();
+        }
+    });
+}
+
+// Create a lightweight, non-interactive floating room label sprite above a room floor.
+function createRoomLabelSprite(text: string, center: THREE.Vector3): THREE.Sprite | null {
+    if (typeof document === 'undefined' || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))) {
+        return null;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext?.('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = 'rgba(16, 24, 32, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect?.(4, 8, 248, 48, 12);
+    if (!ctx.roundRect) ctx.rect(4, 8, 248, 48);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const label = text.length > 20 ? `${text.slice(0, 19)}…` : text;
+    ctx.fillText(label, 128, 32, 232);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(material);
+    sprite.position.set(center.x, 26, center.z);
+    sprite.scale.set(90, 22.5, 1);
+    sprite.renderOrder = 2;
+    sprite.userData['isRoomLabel'] = true;
+    // Prevent labels from intercepting room floor hover/click raycasts.
+    sprite.raycast = () => {};
+    return sprite;
+}
 
 // Colour one room for time `t`; grey if there's no time, no reading yet or no capacity
 function paintRoom(room: RoomMesh, t: number | null) {
@@ -133,10 +201,13 @@ function paintRoom(room: RoomMesh, t: number | null) {
 export class Map {
     private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('threeCanvas');
     private mapViewport = viewChild.required<ElementRef<HTMLDivElement>>('mapViewport');
+    private mapDialog = viewChild<ElementRef<HTMLDivElement>>('mapDialog');
+    private expandButton = viewChild<ElementRef<HTMLButtonElement>>('expandButton');
     private destroyRef = inject(DestroyRef);
     private ngZone = inject(NgZone);
+    private previouslyFocused: HTMLElement | null = null;
 
-    event_id = input<number>();
+    event_id = input<ApiId>();
 
     peakSummary = httpResource<EventPeakSummary>(() => {
         const id = this.event_id();
@@ -153,19 +224,62 @@ export class Map {
             return null;
         }
 
-        return this.peakSummary.value().floors.find(
-            item => Number(item.id) === Number(floor.id)
-        ) ?? null;
+        return findById(this.peakSummary.value().floors, floor.id) ?? null;
     });
 
 
     expanded = signal(false);
 
-    toggleExpanded(): void { this.expanded.update(value => !value); }
-    closeExpanded(): void { this.expanded.set(false); }
+    toggleExpanded(): void {
+        if (this.expanded()) {
+            this.closeExpanded();
+            return;
+        }
+        this.previouslyFocused = document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
+        this.expanded.set(true);
+        queueMicrotask(() => {
+            this.expandButton()?.nativeElement.focus();
+        });
+    }
+
+    closeExpanded(): void {
+        if (!this.expanded()) return;
+        this.expanded.set(false);
+        const restoreTarget = this.previouslyFocused ?? this.expandButton()?.nativeElement ?? null;
+        this.previouslyFocused = null;
+        queueMicrotask(() => restoreTarget?.focus());
+    }
 
     @HostListener('document:keydown.escape')
     onEscape(): void { if (this.expanded()) this.closeExpanded(); }
+
+    onDialogKeydown(event: KeyboardEvent): void {
+        if (!this.expanded() || event.key !== 'Tab') return;
+        const container = this.mapDialog()?.nativeElement;
+        if (!container) return;
+        const focusables = Array.from(
+            container.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+            )
+        ).filter(el => el.tabIndex >= 0);
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (event.shiftKey) {
+            if (!active || active === first || !container.contains(active)) {
+                event.preventDefault();
+                last.focus();
+            }
+        } else if (active === last || !container.contains(active)) {
+            event.preventDefault();
+            first.focus();
+        }
+    }
 
 
     // ---- Timeline -------------------------------------------------------------
@@ -180,12 +294,18 @@ export class Map {
         return Number.isNaN(ms) ? null : ms;
     });
 
+    private endMs = computed(() => {
+        if (!this.event.hasValue()) return null;
+        const ms = Date.parse(this.event.value().end_time);
+        return Number.isNaN(ms) ? null : ms;
+    });
+
     // Slider max: length of the event in whole minutes
     durationMinutes = computed(() => {
         const start = this.startMs();
-        if (start == null || !this.event.hasValue()) return 0;
-        const end = Date.parse(this.event.value().end_time);
-        return Number.isNaN(end) ? 0 : Math.max(0, Math.round((end - start) / 60_000));
+        const end = this.endMs();
+        if (start == null || end == null) return 0;
+        return Math.max(0, Math.round((end - start) / 60_000));
     });
 
     offsetMinutes = linkedSignal({
@@ -197,7 +317,27 @@ export class Map {
     // The moment the slider points at, in epoch ms (null until the event has loaded)
     private currentMs = computed(() => {
         const start = this.startMs();
-        return start == null ? null : start + this.offsetMinutes() * 60_000;
+        if (start == null) return null;
+        const target = start + this.offsetMinutes() * 60_000;
+        const end = this.endMs();
+        return end == null ? target : Math.min(target, end);
+    });
+
+    // Sorted unique sample offsets (minutes from start) within the event window
+    // so 1x playback can visit every recorded occupancy state without skipping.
+    private sampleOffsets = computed(() => {
+        const start = this.startMs();
+        const end = this.endMs();
+        if (start == null || end == null) return [] as number[];
+        const offsets = new Set<number>();
+        for (const { series } of this.parsedRooms()) {
+            for (const [t] of series) {
+                if (t > start && t <= end) {
+                    offsets.add((t - start) / 60_000);
+                }
+            }
+        }
+        return Array.from(offsets).sort((a, b) => a - b);
     });
 
     // Same moment as a Date, for the DatePipe in the template
@@ -235,17 +375,32 @@ export class Map {
 
         // Advance through the timeline, stopping at the end.
         this.playbackTimer = setInterval(() => {
-            const step = Math.max(
-                1,
-                Math.ceil(this.durationMinutes() / 600)
-            ) * this.playbackSpeed();
-
-            const next = this.offsetMinutes() + step;
             const duration = this.durationMinutes();
 
             if (duration <= 0) {
                 this.pausePlayback();
                 return;
+            }
+
+            const baseStep = Math.max(1, Math.ceil(duration / 600));
+            const speed = this.playbackSpeed();
+            const current = this.offsetMinutes();
+            let next = current + baseStep * speed;
+
+            if (speed === 1) {
+                // Ensure every recorded sample within the event is visited at 1x speed.
+                const offsets = this.sampleOffsets();
+                const threshold = current + 1e-6;
+                let lo = 0, hi = offsets.length;
+                while (lo < hi) {
+                    const mid = (lo + hi) >>> 1;
+                    if (offsets[mid] <= threshold) lo = mid + 1;
+                    else hi = mid;
+                }
+                const nextSample = lo < offsets.length ? offsets[lo] : undefined;
+                if (nextSample !== undefined && nextSample < next) {
+                    next = nextSample;
+                }
             }
 
             this.offsetMinutes.set(Math.min(next, duration));
@@ -290,10 +445,14 @@ export class Map {
     // Kept so the existing Selector binding in the template still works
     floorNames = computed(() => this.floorList().map(f => f.name));
 
-    private selectedFloorId = signal<number | null>(null);
+    private selectedFloorId = linkedSignal<ApiId | undefined, ApiId | null>({
+        source: this.event_id,
+        computation: () => null,
+    });
     currentFloor = computed<Floor | undefined>(() => {
         const floors = this.floorList();
-        return floors.find(f => f.id === this.selectedFloorId()) ?? floors[0];
+        const selectedId = this.selectedFloorId();
+        return selectedId === null ? floors[0] : findById(floors, selectedId);
     });
 
     rooms = httpResource<Room[]>(() => {
@@ -301,46 +460,110 @@ export class Map {
         return floor ? `/api/floors/${encodeURIComponent(floor.id)}/rooms` : undefined;
     });
 
-    private hoveredRoomId = signal<number | null>(null);
+    private hoveredRoomId = linkedSignal<ApiId | undefined, ApiId | null>({
+        source: () => this.currentFloor()?.id,
+        computation: () => null,
+    });
+    private selectedRoomId = linkedSignal<ApiId | undefined, ApiId | null>({
+        source: () => this.currentFloor()?.id,
+        computation: () => null,
+    });
+
     hoveredRoom = computed(() => {
         const selected = this.hoveredRoomId();
         return this.rooms.hasValue()
-            ? this.rooms.value().find(room => Number(room.id) === selected) ?? null
+            ? findById(this.rooms.value(), selected) ?? null
             : null;
+    });
+
+    inspectedRoomId = computed(() => this.hoveredRoomId() ?? this.selectedRoomId());
+
+    isRoomSelected(id: ApiId): boolean {
+        const selected = this.selectedRoomId();
+        return selected !== null && String(selected) === String(id);
+    }
+
+    toggleRoomSelection(id: ApiId): void {
+        this.selectedRoomId.set(this.isRoomSelected(id) ? null : id);
+    }
+
+    clearRoomSelection(): void {
+        this.selectedRoomId.set(null);
+    }
+
+    // Parse and sort each room's occupancy series once when rooms load,
+    // avoiding repeated Date.parse() and sorting during playback ticks.
+    private parsedRooms = computed(() => {
+        const list = this.rooms.hasValue() ? this.rooms.value() : [];
+        return list.map(room => ({
+            room,
+            series: toSeries(room.occupancy),
+            capacity: Number(room.max_occupancy) || 0,
+        }));
+    });
+
+    // Cache each room's window-scoped peak once per room load / event window.
+    private roomPeaks = computed(() => {
+        const start = this.startMs();
+        const end = this.endMs();
+        const hasWindow = start != null && end != null && start < end;
+        return this.parsedRooms().map(({ series }) => {
+            let best: [number, number] | null = null;
+            for (const reading of series) {
+                if (hasWindow && (reading[0] < start || reading[0] > end)) continue;
+                if (best === null || reading[1] > best[1]) best = reading;
+            }
+            return best;
+        });
     });
 
     roomStats = computed(() => {
         const now = this.currentMs();
-        return (this.rooms.hasValue() ? this.rooms.value() : []).map(room => {
-            const series = toSeries(room.occupancy);
+        const parsed = this.parsedRooms();
+        const peaks = this.roomPeaks();
+        return parsed.map(({ room, series, capacity }, index) => {
             const population = now == null ? null : populationAt(series, now);
-            const peak = series.reduce<[number, number] | null>(
-                (best, reading) => best === null || reading[1] > best[1] ? reading : best,
-                null
-            );
+            const peak = peaks[index];
+            const hasValidCapacity = capacity > 0;
+            const occupancyPercent = population !== null && hasValidCapacity
+                ? Math.round((population / capacity) * 100)
+                : null;
             return {
-                id: Number(room.id), name: room.name,
-                capacity: Number(room.max_occupancy) || 0,
-                population, peakPopulation: peak?.[1] ?? null,
-                peakTime: peak?.[0] ?? null
+                id: room.id,
+                name: room.name,
+                capacity,
+                hasValidCapacity,
+                population,
+                occupancyPercent,
+                isOverCapacity: population !== null && hasValidCapacity && population > capacity,
+                peakPopulation: peak?.[1] ?? null,
+                peakTime: peak?.[0] ?? null,
             };
         });
     });
 
-    hoveredStats = computed(() => this.roomStats().find(row => row.id === this.hoveredRoomId()) ?? null);
+    hoveredStats = computed(() => findById(this.roomStats(), this.hoveredRoomId()) ?? null);
+    inspectedStats = computed(() => findById(this.roomStats(), this.inspectedRoomId()) ?? null);
+
+    private parsedActivities = computed(() => {
+        if (!this.activities.hasValue()) return [];
+        return this.activities.value().map(activity => ({
+            activity,
+            start: Date.parse(activity.start_time),
+            end: Date.parse(activity.end_time),
+        }));
+    });
 
     activeActivities = computed(() => {
         const time = this.currentMs();
-        if (time === null || !this.activities.hasValue()) return [];
-        return this.activities.value().filter(activity => {
-            const start = Date.parse(activity.start_time);
-            const end = Date.parse(activity.end_time);
-            return Number.isFinite(start) && Number.isFinite(end) && start <= time && time <= end;
-        });
+        if (time === null) return [];
+        return this.parsedActivities()
+            .filter(({ start, end }) => Number.isFinite(start) && Number.isFinite(end) && start <= time && time < end)
+            .map(({ activity }) => activity);
     });
-    // Activities for the room under the pointer; use in the template for the info box.
+    // Activities for the hovered or persistently selected room.
     activities = httpResource<Activity[]>(() => {
-        const id = this.hoveredRoomId();
+        const id = this.inspectedRoomId();
         return id == null ? undefined : `/api/rooms/${encodeURIComponent(id)}/activities`;
     });
     // -------------------------------------------------------------------------
@@ -348,9 +571,30 @@ export class Map {
     private building = new THREE.Group();
     private ready = signal(false);
     private fitBuildingToView?: () => void;
+    showLabels = signal(true);
+
+    toggleLabels(): void {
+        this.showLabels.update(v => !v);
+    }
+
+    resetView(): void {
+        this.fitBuildingToView?.();
+    }
+
+    private clearBuilding(): void {
+        disposeObject3D(this.building);
+        this.building.clear();
+        this.roomMeshes = [];
+    }
 
     constructor() {
         afterNextRender(() => this.ngZone.runOutsideAngular(() => this.init()));
+
+        // Always release owned building meshes and timers on destroy.
+        this.destroyRef.onDestroy(() => {
+            this.pausePlayback();
+            this.clearBuilding();
+        });
 
         // Rebuild whenever the room list changes (and once the scene exists)
         effect(() => {
@@ -364,12 +608,19 @@ export class Map {
             for (const room of this.roomMeshes) paintRoom(room, now);
         });
 
+        effect(() => {
+            const visible = this.showLabels();
+            this.building.traverse(obj => {
+                if (obj.userData['isRoomLabel']) obj.visible = visible;
+            });
+        });
+
     }
 
     // Selector still emits a floor name; map it back to the floor's id
     handleFloorSelect = (name: string) => {
         const floor = this.floorList().find(f => f.name === name);
-        this.selectedFloorId.set(floor?.id ?? null);
+        if (floor) this.selectedFloorId.set(floor.id);
     };
 
     private init() {
@@ -399,8 +650,11 @@ export class Map {
         camera.position.set(0, 400, -120);
 
         scene = new THREE.Scene();
-        scene.background = new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background'));
-        scene.fog = new THREE.Fog(new THREE.Color(window.getComputedStyle(document.body).getPropertyValue('--background')), 800, 2000);
+        const rawBg = window.getComputedStyle(document.body).getPropertyValue('--background').trim();
+        const bgColor = new THREE.Color(rawBg || '#101820');
+        scene.background = bgColor;
+        const fog = new THREE.Fog(bgColor, 800, 2000);
+        scene.fog = fog;
 
         renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
         renderer.setPixelRatio(window.devicePixelRatio);// maybe change with scale.x and .y
@@ -426,8 +680,35 @@ export class Map {
         };
         const onPointerLeave = () => pointer.set(10, 10);
 
+        let pointerDownPos: { x: number; y: number } | null = null;
+        const onPointerDown = (event: PointerEvent) => {
+            pointerDownPos = { x: event.clientX, y: event.clientY };
+        };
+        const onPointerUp = (event: PointerEvent) => {
+            if (!pointerDownPos) return;
+            const moved = Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y);
+            pointerDownPos = null;
+            if (moved >= 6) return;
+            const rect = canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const tap = new THREE.Vector2(
+                ((event.clientX - rect.left) / rect.width) * 2 - 1,
+                -((event.clientY - rect.top) / rect.height) * 2 + 1
+            );
+            raycaster.setFromCamera(tap, camera);
+            const hit = raycaster.intersectObject(this.building, true)
+                .find(result => result.object.userData['isRoomFloor']);
+            const hitRoomId = hit?.object.userData['roomId'] ?? null;
+            this.ngZone.run(() => {
+                if (hitRoomId != null) this.toggleRoomSelection(hitRoomId);
+                else this.clearRoomSelection();
+            });
+        };
+
         canvas.addEventListener('pointermove', onPointerMove);
         canvas.addEventListener('pointerleave', onPointerLeave);
+        canvas.addEventListener('pointerdown', onPointerDown);
+        canvas.addEventListener('pointerup', onPointerUp);
 
         //controls
         controls = new MapControls(camera, renderer.domElement);
@@ -489,8 +770,13 @@ export class Map {
             camera.position.copy(center).addScaledVector(direction, distance);
 
             controls.maxDistance = Math.max(700, distance * 2);
-            camera.far = Math.max(2000, distance + 1000);
+            const maxSpan = Math.max(size.x, size.y, size.z, 1);
+            camera.far = Math.max(2000, distance * 4, distance + maxSpan * 2);
             camera.updateProjectionMatrix();
+
+            // Keep distance fog beyond the fitted building so large venues stay clearly visible.
+            fog.near = Math.max(800, distance * 1.5);
+            fog.far = Math.max(2000, distance * 3.5, camera.far);
 
             camera.lookAt(center);
             controls.update();
@@ -576,16 +862,8 @@ export class Map {
         window.addEventListener('resize', resize);
         resize();
 
-        // Free GPU resources when the component is removed (e.g. navigating away)
-        this.destroyRef.onDestroy(() => {
-            this.pausePlayback();
-            renderer.setAnimationLoop(null);
-            canvas.removeEventListener('pointermove', onPointerMove);
-            canvas.removeEventListener('pointerleave', onPointerLeave);
-            observer.disconnect();
-            window.removeEventListener('resize', resize);
-            renderer.dispose();
-        });
+        let destroyed = false;
+        let loadedModel: THREE.Object3D | null = null;
 
         // add chair
         const dracoLoader = new DRACOLoader();
@@ -595,6 +873,10 @@ export class Map {
         gltfLoader.setDRACOLoader(dracoLoader);
 
         gltfLoader.load('/3d/alligator.glb', (gltf) => {
+            if (destroyed) {
+                disposeObject3D(gltf.scene);
+                return;
+            }
             const obj = gltf.scene;
             obj.position.set(100, 9.5, 100);
             obj.scale.setScalar(25);
@@ -604,7 +886,34 @@ export class Map {
                     //child.receiveShadow = true;
                 }
             });
+            loadedModel = obj;
             scene.add(obj);
+        });
+
+        // Free GPU, worker, DOM, and control resources when the component is removed.
+        this.destroyRef.onDestroy(() => {
+            destroyed = true;
+            this.pausePlayback();
+            renderer.setAnimationLoop(null);
+            canvas.removeEventListener('pointermove', onPointerMove);
+            canvas.removeEventListener('pointerleave', onPointerLeave);
+            canvas.removeEventListener('pointerdown', onPointerDown);
+            canvas.removeEventListener('pointerup', onPointerUp);
+            observer.disconnect();
+            window.removeEventListener('resize', resize);
+            controls.dispose();
+            stats.dom.remove();
+            dracoLoader.dispose();
+            if (loadedModel) {
+                scene.remove(loadedModel);
+                disposeObject3D(loadedModel);
+                loadedModel = null;
+            }
+            this.clearBuilding();
+            dirLight1.shadow.map?.dispose();
+            scene.clear();
+            renderer.dispose();
+            this.fitBuildingToView = undefined;
         });
     }
 
@@ -793,18 +1102,14 @@ export class Map {
 
     private buildRooms(rooms: Room[]) {
         // Free the previous floor's GPU resources
-        this.building.traverse(obj => {
-            if (obj instanceof THREE.Mesh) {
-                obj.geometry.dispose();
-                obj.material.dispose();
-            }
-        });
-        this.building.clear();
+        this.clearBuilding();
 
         const room_shape_quality = 10;
-
-        this.roomMeshes = [];
         const now = untracked(this.currentMs);
+        const cachedById = new globalThis.Map<string, Series>();
+        for (const entry of untracked(this.parsedRooms)) {
+            cachedById.set(String(entry.room.id), entry.series);
+        }
 
         for (const room of rooms) {
             // One malformed shape shouldn't blank the whole floor
@@ -827,10 +1132,22 @@ export class Map {
             mesh.rotation.x = -Math.PI / 2;
             this.building.add(mesh);
 
+            // Add a floating 3D room label centered over the room floor.
+            mesh.geometry.computeBoundingBox();
+            if (mesh.geometry.boundingBox) {
+                const center = mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+                // After -90deg X rotation, local (x, y, 0) maps to world (x, 0, -y).
+                const sprite = createRoomLabelSprite(room.name, new THREE.Vector3(center.x, 0, -center.y));
+                if (sprite) {
+                    sprite.visible = untracked(this.showLabels);
+                    this.building.add(sprite);
+                }
+            }
+
             const entry: RoomMesh = {
                 mesh,
-                series: toSeries(room.occupancy),
-                maxOccupancy: room.max_occupancy,
+                series: cachedById.get(String(room.id)) ?? toSeries(room.occupancy),
+                maxOccupancy: Number(room.max_occupancy),
             };
             paintRoom(entry, now); // correct colour immediately, before the slider moves
             this.roomMeshes.push(entry);
