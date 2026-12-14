@@ -334,6 +334,16 @@ describe('Map', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
+    // Hovering a room alone must NOT mount the inline panel (prevents scroll/layout flicker).
+    component['hoveredRoomId'].set('109');
+    fixture.detectChanges();
+    http.expectOne('/api/rooms/109/activities').flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.map-selected-panel')).toBeNull();
+    component['hoveredRoomId'].set(null);
+    fixture.detectChanges();
+
     // Select a room via the keyboard-accessible room button without expanding or hovering.
     const roomBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector('.map-room-chip');
     expect(roomBtn).not.toBeNull();
