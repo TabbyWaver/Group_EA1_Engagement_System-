@@ -47,15 +47,18 @@ Usage
     python main.py --scale 0.2           # 20% of the crowd (fast)
     python main.py --miss-rate 0.05 --dup-rate 0.15 --seed 7
     python main.py --format both
+    python main.py --yes                                # no confirmation prompt
+    python main.py --no-db                              # files only, skip the database
 
-Standard library only; Python 3.9+. Needs db/slight_automation.py (found next
-to this script or in ../db).
+Python 3.9+. Writing to the database needs psycopg2 (pip install psycopg2-binary)
+and the db.ini used by connection.py; --no-db needs nothing but the standard library.
+Also needs db/slight_automation.py (found next to this script or in ../db).
 """
 
-from connection import connect
 import argparse
 import csv
 import importlib.util
+import itertools
 import os
 import random
 import sys
@@ -73,15 +76,6 @@ ENTRY, EXIT_T, PRESENCE = "entry", "exit", "presence"
 DEFAULT_VIP_SHARE = 0.08
 VIP_SHARE = {"Winter Music Festival": 0.05}
 
-def executeSQL(connectione, cursore, querye):
-    try:
-        r = cursore.execute(querye)
-        connectione.commit()
-        return r
-    except Exception as e:
-        print("AAAGHHH:", e)
-        connectione.rollback()
-        return 1
 
 def load_base(path=None):
     """Import the existing simulator so VENUES/seed parsing are not duplicated."""
@@ -456,6 +450,132 @@ def write_sql(path, receivers, badges, detections, batch=1000):
                                for t, b, r, c, d in detections[i:i + batch]) + ";\n\n")
 
 
+
+# --------------------------------------------------------------------------
+# 4. Push everything into PostgreSQL (connection.py + plain SQL)
+# --------------------------------------------------------------------------
+# Same SQL as schema_detections.sql. Only CREATEs - never drops anything.
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS receivers (
+    id        BIGINT       PRIMARY KEY,
+    code      VARCHAR(10)  NOT NULL UNIQUE,
+    room_id   BIGINT       NOT NULL REFERENCES rooms(id),
+    name      VARCHAR(100) NOT NULL,
+    kind      VARCHAR(16)  NOT NULL CHECK (kind IN ('room', 'entry_gate', 'exit_gate'))
+);
+CREATE TABLE IF NOT EXISTS badges (
+    id            VARCHAR(16) PRIMARY KEY,
+    event_id      BIGINT      NOT NULL REFERENCES events(id),
+    card_category VARCHAR(20) NOT NULL CHECK (card_category IN ('General', 'VIP', 'Staff'))
+);
+CREATE TABLE IF NOT EXISTS detections (
+    id             BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    badge_id       VARCHAR(16) NOT NULL REFERENCES badges(id),
+    receiver_id    BIGINT      NOT NULL REFERENCES receivers(id),
+    detected_at    TIMESTAMPTZ NOT NULL,
+    card_category  VARCHAR(20) NOT NULL,
+    detection_type VARCHAR(10) NOT NULL CHECK (detection_type IN ('entry', 'exit', 'presence'))
+);
+CREATE INDEX IF NOT EXISTS ix_detections_time     ON detections (detected_at);
+CREATE INDEX IF NOT EXISTS ix_detections_receiver ON detections (receiver_id, detected_at);
+CREATE INDEX IF NOT EXISTS ix_detections_badge    ON detections (badge_id, detected_at);
+"""
+
+
+def connect_db():
+    """Open the connection with connection.py (which reads db.ini)."""
+    try:
+        from connection import connect
+    except ImportError as e:
+        sys.exit(f"Could not import connection.py ({e}). Is psycopg2 installed? "
+                 "pip install psycopg2-binary   (or run with --no-db)")
+    here = os.getcwd()
+    os.chdir(HERE)              # config.py looks for db.ini in the current folder
+    try:
+        conn = connect()
+    finally:
+        os.chdir(here)
+    if conn is None:            # connection.py prints the error and returns None
+        sys.exit("Could not connect to the database (see the error above). "
+                 "Check db.ini, or run with --no-db to only write files.")
+    conn.set_client_encoding("UTF8")      # room names contain accents (e.g. Cafe)
+    return conn
+
+
+def insert_rows(cur, sql, rows, label, batch=50_000):
+    """Run an INSERT ... VALUES %s for all rows, in batches."""
+    from psycopg2.extras import execute_values
+    total, it = 0, iter(rows)
+    while True:
+        chunk = list(itertools.islice(it, batch))
+        if not chunk:
+            return total
+        execute_values(cur, sql, chunk, page_size=5000)
+        total += len(chunk)
+        if total >= 200_000 and total % 200_000 < batch:
+            print(f"  {label}: {total:,} rows inserted...", file=sys.stderr)
+
+
+def load_into_db(args, receivers, badges, detections, event_ids):
+    conn = connect_db()
+    info = conn.get_dsn_parameters()
+    target = f"{info.get('user')}@{info.get('host') or 'local socket'}/{info.get('dbname')}"
+
+    print(f"\nAbout to add {len(detections):,} detections, {len(badges):,} badges and "
+          f"{len(receivers)} receivers to {target}.\n"
+          f"This REPLACES any detections/badges already stored for event(s) "
+          f"{sorted(event_ids)}. Other tables are not touched.", file=sys.stderr)
+    if not args.yes and input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
+        conn.close()
+        sys.exit("Cancelled - nothing was written to the database.")
+
+    import psycopg2
+    ev = sorted(event_ids)
+    try:
+        with conn, conn.cursor() as cur:        # one transaction: all or nothing
+            cur.execute(SCHEMA_SQL)
+
+            room_ids = sorted({r[2] for r in receivers})
+            cur.execute("SELECT id FROM rooms WHERE id = ANY(%s)", (room_ids,))
+            missing = set(room_ids) - {row[0] for row in cur.fetchall()}
+            cur.execute("SELECT id FROM events WHERE id = ANY(%s)", (ev,))
+            missing_ev = set(ev) - {row[0] for row in cur.fetchall()}
+            if missing or missing_ev:
+                raise RuntimeError(
+                    f"The database does not match seed.sql (missing room ids {sorted(missing)}, "
+                    f"event ids {sorted(missing_ev)}). Was it seeded from the same seed.sql?")
+
+            cur.execute("DELETE FROM detections WHERE badge_id IN "
+                        "(SELECT id FROM badges WHERE event_id = ANY(%s))", (ev,))
+            replaced = cur.rowcount
+            cur.execute("DELETE FROM badges WHERE event_id = ANY(%s)", (ev,))
+
+            insert_rows(cur,
+                        "INSERT INTO receivers (id, code, room_id, name, kind) VALUES %s "
+                        "ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, "
+                        "room_id = EXCLUDED.room_id, name = EXCLUDED.name, kind = EXCLUDED.kind",
+                        receivers, "receivers")
+            insert_rows(cur, "INSERT INTO badges (id, event_id, card_category) VALUES %s",
+                        badges, "badges")
+            insert_rows(cur,
+                        "INSERT INTO detections (badge_id, receiver_id, detected_at, "
+                        "card_category, detection_type) VALUES %s",
+                        ((b, r, stamp(t), c, d) for t, b, r, c, d in detections), "detections")
+
+            cur.execute("SELECT count(*) FROM detections WHERE badge_id IN "
+                        "(SELECT id FROM badges WHERE event_id = ANY(%s))", (ev,))
+            stored = cur.fetchone()[0]
+            if stored != len(detections):
+                raise RuntimeError(f"Row count mismatch: sent {len(detections):,}, "
+                                   f"database has {stored:,}. Rolled back.")
+    except (psycopg2.Error, RuntimeError) as e:
+        conn.close()
+        sys.exit(f"Load failed, nothing was changed: {str(e).strip()}")
+    conn.close()
+    print(f"Added {stored:,} detections to {target} "
+          f"(replaced {replaced:,} earlier rows for these events).", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Simulate badge detections (entry/exit/presence).")
     ap.add_argument("seed_file", nargs="?", default=os.path.join(HERE, "..", "db", "seed.sql"),
@@ -478,6 +598,10 @@ def main():
                     help="chance a recorded reading is repeated (default 0.08)")
     ap.add_argument("--max-dups", type=int, default=2, help="max extra copies of a duplicate")
     ap.add_argument("--vip-share", type=float, help="fraction of attendees with VIP cards")
+    ap.add_argument("--no-db", action="store_true",
+                    help="only write files; do not touch the database")
+    ap.add_argument("--yes", action="store_true",
+                    help="skip the confirmation prompt before writing to the database")
     ap.add_argument("--base", help="path to slight_automation.py if not found automatically")
     args = ap.parse_args()
 
@@ -502,7 +626,7 @@ def main():
                           f"{cfg['entrance']} exit gate", "exit_gate"))
         next_id += 2
 
-    all_det, all_badges, all_stays = [], [], []
+    all_det, all_badges, all_stays, simulated_ids = [], [], [], []
     for ev in events:
         if args.events and ev["id"] not in args.events:
             continue
@@ -510,6 +634,7 @@ def main():
             print(f"Skipping {ev['name']!r}: no entry in VENUES", file=sys.stderr)
             continue
 
+        simulated_ids.append(ev["id"])
         rng = random.Random(args.seed * 1000 + ev["id"])   # stable whatever --events says
         counter = [0]
 
@@ -574,7 +699,9 @@ def main():
     print(f"\nWrote {len(all_det):,} detections for {len(all_badges):,} badges to {args.out_dir}",
           file=sys.stderr)
 
+    if not args.no_db:
+        load_into_db(args, receivers, all_badges, all_det, simulated_ids)
+
 
 if __name__ == "__main__":
     main()
-
