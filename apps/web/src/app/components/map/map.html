@@ -92,7 +92,7 @@
             } @else {
             <div class="map-room-list">
                 @for (room of roomStats(); track room.id) {
-                <div class="map-room-row" [class.is-hovered]="hoveredStats()?.id === room.id">
+                <div class="map-room-row" [class.is-hovered]="hoveredStats() === room">
                     <strong>{{ room.name }}</strong>
                     <span>{{ room.population === null ? 'No reading' : room.population }} / {{ room.capacity }}
                         people</span>
@@ -119,7 +119,7 @@
                 } @else if (activities.error()) {
                 <p>Activities unavailable.</p>
                 } @else if (activeActivities().length) {
-                @for (activity of activeActivities(); track activity.id) {
+                @for (activity of activeActivities(); track activity) {
                 <p>{{ activity.name }}</p>
                 }
                 } @else {

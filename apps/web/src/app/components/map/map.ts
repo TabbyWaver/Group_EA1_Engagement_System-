@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { Selector } from '../selector/selector';
+import { ApiId, findById } from '../../models/events';
 
 type Point = { x: number; y: number };
 
@@ -17,14 +18,14 @@ type Permissions = string[];
 
 /** GET /api/events/[eventId] (only the fields the map uses) */
 export interface EventInfo {
-    id: number;
+    id?: ApiId;
     start_time: string; // ISO timestamp
     end_time: string;   // ISO timestamp
 }
 
 /** GET /api/rooms/[roomId]/activities */
 export interface Activity {
-    id: number;
+    id?: ApiId;
     name: string;
     start_time: string; // ISO timestamp
     end_time: string;   // ISO timestamp
@@ -33,10 +34,10 @@ export interface Activity {
 
 /** GET /api/floors/[floorId]/rooms */
 export interface Room {
-    id: number;
+    id: ApiId;
     name: string;
     shape: string; // SVG path data (was `svgpath`)
-    max_occupancy: number;
+    max_occupancy: number | string;
     permissions: Permissions;
     occupancy: OccupancyReading[];
 }
@@ -48,7 +49,7 @@ export interface OccupancyReading {
 
 /** GET /api/events/[eventId]/floors */
 export interface Floor {
-    id: number;
+    id: ApiId;
     name: string;
     permissions: Permissions;
 }
@@ -59,7 +60,7 @@ interface OccupancyPeak {
 }
 
 interface FloorPeakSummary {
-    id: number;
+    id: ApiId;
     name: string;
     peak: OccupancyPeak | null;
 }
@@ -136,7 +137,7 @@ export class Map {
     private destroyRef = inject(DestroyRef);
     private ngZone = inject(NgZone);
 
-    event_id = input<number>();
+    event_id = input<ApiId>();
 
     peakSummary = httpResource<EventPeakSummary>(() => {
         const id = this.event_id();
@@ -153,9 +154,7 @@ export class Map {
             return null;
         }
 
-        return this.peakSummary.value().floors.find(
-            item => Number(item.id) === Number(floor.id)
-        ) ?? null;
+        return findById(this.peakSummary.value().floors, floor.id) ?? null;
     });
 
 
@@ -290,10 +289,14 @@ export class Map {
     // Kept so the existing Selector binding in the template still works
     floorNames = computed(() => this.floorList().map(f => f.name));
 
-    private selectedFloorId = signal<number | null>(null);
+    private selectedFloorId = linkedSignal<ApiId | undefined, ApiId | null>({
+        source: this.event_id,
+        computation: () => null,
+    });
     currentFloor = computed<Floor | undefined>(() => {
         const floors = this.floorList();
-        return floors.find(f => f.id === this.selectedFloorId()) ?? floors[0];
+        const selectedId = this.selectedFloorId();
+        return selectedId === null ? floors[0] : findById(floors, selectedId);
     });
 
     rooms = httpResource<Room[]>(() => {
@@ -301,11 +304,14 @@ export class Map {
         return floor ? `/api/floors/${encodeURIComponent(floor.id)}/rooms` : undefined;
     });
 
-    private hoveredRoomId = signal<number | null>(null);
+    private hoveredRoomId = linkedSignal<ApiId | undefined, ApiId | null>({
+        source: () => this.currentFloor()?.id,
+        computation: () => null,
+    });
     hoveredRoom = computed(() => {
         const selected = this.hoveredRoomId();
         return this.rooms.hasValue()
-            ? this.rooms.value().find(room => Number(room.id) === selected) ?? null
+            ? findById(this.rooms.value(), selected) ?? null
             : null;
     });
 
@@ -319,7 +325,7 @@ export class Map {
                 null
             );
             return {
-                id: Number(room.id), name: room.name,
+                id: room.id, name: room.name,
                 capacity: Number(room.max_occupancy) || 0,
                 population, peakPopulation: peak?.[1] ?? null,
                 peakTime: peak?.[0] ?? null
@@ -327,7 +333,7 @@ export class Map {
         });
     });
 
-    hoveredStats = computed(() => this.roomStats().find(row => row.id === this.hoveredRoomId()) ?? null);
+    hoveredStats = computed(() => findById(this.roomStats(), this.hoveredRoomId()) ?? null);
 
     activeActivities = computed(() => {
         const time = this.currentMs();
@@ -369,7 +375,7 @@ export class Map {
     // Selector still emits a floor name; map it back to the floor's id
     handleFloorSelect = (name: string) => {
         const floor = this.floorList().find(f => f.name === name);
-        this.selectedFloorId.set(floor?.id ?? null);
+        if (floor) this.selectedFloorId.set(floor.id);
     };
 
     private init() {
@@ -830,7 +836,7 @@ export class Map {
             const entry: RoomMesh = {
                 mesh,
                 series: toSeries(room.occupancy),
-                maxOccupancy: room.max_occupancy,
+                maxOccupancy: Number(room.max_occupancy),
             };
             paintRoom(entry, now); // correct colour immediately, before the slider moves
             this.roomMeshes.push(entry);
