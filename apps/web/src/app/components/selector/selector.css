@@ -9,12 +9,20 @@
     box-shadow: 0px 0px 5px #00000023;
     width: fit-content;
 
-    & div {
+    & button {
         background-color: var(--secondary);
+        color: inherit;
+        font: inherit;
+        border: 1px solid transparent;
         border-radius: 25px;
         padding: 10px;
         text-transform: capitalize;
         cursor: pointer;
+    }
+
+    & button:focus-visible {
+        outline: 2px solid var(--primary, #0062d1);
+        outline-offset: 2px;
     }
 
     & .selecter {

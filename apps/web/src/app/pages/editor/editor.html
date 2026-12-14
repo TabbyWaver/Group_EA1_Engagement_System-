@@ -8,7 +8,7 @@
               [disabled]="!apiOnline || writing"
               aria-label="Saved layouts">
         <option [ngValue]="null">New layout</option>
-        <option *ngFor="let l of layouts" [ngValue]="l.id">{{ l.title }} ({{ l.date | slice: 0 : 10 }})</option>
+        <option *ngFor="let l of layouts" [ngValue]="l.id">{{ l.title }} ({{ formatLayoutDate(l) }})</option>
       </select>
       <input class="title" [(ngModel)]="title" placeholder="Event title" aria-label="Event title" />
       <input type="date" [(ngModel)]="date" aria-label="Event date" />

@@ -1,6 +1,253 @@
 
 import express from 'express';
 
+export function calculateOccupancyPeaks({ event, roomRows, attendanceRows }) {
+    const floorMap = new Map();
+    const roomMap = new Map();
+
+    // Build floor and room structures.
+    for (const row of roomRows) {
+        const floorId = Number(row.floor_id);
+
+        if (!floorMap.has(floorId)) {
+            floorMap.set(floorId, {
+                id: floorId,
+                name: row.floor_name,
+                peak: null,
+                rooms: [],
+                knownCount: 0,
+                currentTotal: 0
+            });
+        }
+
+        if (row.room_id === null) continue;
+
+        const roomId = Number(row.room_id);
+
+        const room = {
+            id: roomId,
+            name: row.room_name,
+            floor_id: floorId,
+            max_occupancy: Number(row.max_occupancy),
+            peak: null,
+            reading_count: 0
+        };
+
+        roomMap.set(roomId, room);
+        floorMap.get(floorId).rooms.push(room);
+    }
+
+    // Resolve conflicting readings for identical (roomId, timestamp) deterministically
+    // without depending on SQL result order by keeping the higher recorded population.
+    const deduped = new Map();
+
+    for (const row of attendanceRows) {
+        const roomId = Number(row.room_id);
+        const timestamp = new Date(row.time).getTime();
+        const population = Number(row.population);
+
+        if (
+            !roomMap.has(roomId) ||
+            !Number.isFinite(timestamp) ||
+            !Number.isFinite(population) ||
+            population < 0
+        ) {
+            continue;
+        }
+
+        const key = `${roomId}|${timestamp}`;
+        const existing = deduped.get(key);
+        if (!existing || population > existing.population) {
+            deduped.set(key, { roomId, timestamp, population });
+        }
+    }
+
+    const readings = Array.from(deduped.values()).sort(
+        (a, b) => a.timestamp - b.timestamp || a.roomId - b.roomId
+    );
+
+    const eventStartMs = event.start_time ? Date.parse(event.start_time) : Number.NaN;
+    const eventEndMs = event.end_time ? Date.parse(event.end_time) : Number.NaN;
+    const hasWindow =
+        Number.isFinite(eventStartMs) &&
+        Number.isFinite(eventEndMs) &&
+        eventStartMs < eventEndMs;
+
+    const currentPopulation = new Map();
+    const totalRoomCount = roomMap.size;
+    let venueKnownCount = 0;
+    let venueCurrentTotal = 0;
+
+    const venuePeak = {
+        population: null,
+        timestampMs: null
+    };
+
+    // Update one peak only when a higher total is found.
+    function updatePeak(target, population, timestamp) {
+        if (
+            target.population === null ||
+            population > target.population
+        ) {
+            target.population = population;
+            target.timestampMs = timestamp;
+        }
+    }
+
+    function formatPeak(peak) {
+        if (!peak || peak.population === null) return null;
+        return {
+            population: peak.population,
+            timestamp: new Date(peak.timestampMs).toISOString()
+        };
+    }
+
+    // Apply one room population update in O(1) by maintaining running floor & venue totals.
+    function applyPopulation(room, population, touchedFloors) {
+        const floor = floorMap.get(room.floor_id);
+        const prev = currentPopulation.get(room.id);
+        if (prev === undefined) {
+            floor.knownCount++;
+            floor.currentTotal += population;
+            venueKnownCount++;
+            venueCurrentTotal += population;
+        } else {
+            const delta = population - prev;
+            floor.currentTotal += delta;
+            venueCurrentTotal += delta;
+        }
+        currentPopulation.set(room.id, population);
+        if (touchedFloors) touchedFloors.add(floor);
+    }
+
+    function evaluateGroupsAt(timestamp, floorsToCheck) {
+        for (const floor of floorsToCheck) {
+            if (floor.rooms.length === 0 || floor.knownCount < floor.rooms.length) {
+                continue;
+            }
+            if (!floor.peak) {
+                floor.peak = { population: floor.currentTotal, timestampMs: timestamp };
+            } else {
+                updatePeak(floor.peak, floor.currentTotal, timestamp);
+            }
+        }
+
+        if (totalRoomCount > 0 && venueKnownCount === totalRoomCount) {
+            updatePeak(venuePeak, venueCurrentTotal, timestamp);
+        }
+    }
+
+    // Process every distinct timestamp. All readings with the
+    // same timestamp are applied before computing group totals.
+    let index = 0;
+    let seededPreEvent = false;
+    let evaluatedStart = false;
+    const allFloors = Array.from(floorMap.values());
+    const touchedFloors = new Set();
+
+    while (index < readings.length) {
+        const timestamp = readings[index].timestamp;
+
+        if (hasWindow && timestamp > eventEndMs) {
+            break;
+        }
+
+        if (hasWindow && timestamp < eventStartMs) {
+            while (
+                index < readings.length &&
+                readings[index].timestamp === timestamp
+            ) {
+                const reading = readings[index];
+                applyPopulation(roomMap.get(reading.roomId), reading.population, null);
+                seededPreEvent = true;
+                index++;
+            }
+            continue;
+        }
+
+        // If pre-event readings established state before eventStartMs and there
+        // are no readings exactly at eventStartMs, evaluate carried-forward state at start.
+        if (hasWindow && seededPreEvent && !evaluatedStart && timestamp > eventStartMs) {
+            evaluatedStart = true;
+            for (const [roomId, pop] of currentPopulation.entries()) {
+                const room = roomMap.get(roomId);
+                if (room && !room.peak) {
+                    room.peak = { population: pop, timestampMs: eventStartMs };
+                }
+            }
+            evaluateGroupsAt(eventStartMs, allFloors);
+        }
+
+        if (hasWindow && timestamp === eventStartMs) {
+            evaluatedStart = true;
+        }
+
+        touchedFloors.clear();
+        while (
+            index < readings.length &&
+            readings[index].timestamp === timestamp
+        ) {
+            const reading = readings[index];
+            const room = roomMap.get(reading.roomId);
+
+            applyPopulation(room, reading.population, touchedFloors);
+            room.reading_count++;
+
+            if (!room.peak) {
+                room.peak = {
+                    population: reading.population,
+                    timestampMs: timestamp
+                };
+            } else {
+                updatePeak(
+                    room.peak,
+                    reading.population,
+                    timestamp
+                );
+            }
+
+            index++;
+        }
+
+        evaluateGroupsAt(timestamp, touchedFloors);
+    }
+
+    // If all readings were pre-event, evaluate the carried-forward state at eventStartMs.
+    if (hasWindow && seededPreEvent && !evaluatedStart) {
+        for (const [roomId, pop] of currentPopulation.entries()) {
+            const room = roomMap.get(roomId);
+            if (room && !room.peak) {
+                room.peak = { population: pop, timestampMs: eventStartMs };
+            }
+        }
+        evaluateGroupsAt(eventStartMs, allFloors);
+    }
+
+    return {
+        event: {
+            id: Number(event.id),
+            name: event.name
+        },
+        venue: {
+            peak: formatPeak(venuePeak),
+            floor_count: allFloors.length,
+            room_count: totalRoomCount
+        },
+        floors: allFloors.map(floor => ({
+            id: floor.id,
+            name: floor.name,
+            peak: formatPeak(floor.peak),
+            rooms: floor.rooms.map(room => ({
+                id: room.id,
+                name: room.name,
+                max_occupancy: room.max_occupancy,
+                peak: formatPeak(room.peak),
+                reading_count: room.reading_count
+            }))
+        }))
+    };
+}
+
 export default function layoutEditorRouter(pool) {
     const router = express.Router();
 
@@ -81,7 +328,7 @@ export default function layoutEditorRouter(pool) {
 
             // Only users with event permission can access its analytics.
             const permissionResult = await pool.query(
-                `SELECT e.id, e.name
+                `SELECT e.id, e.name, e.start_time, e.end_time
                  FROM events e
                  JOIN eventpermissions ep ON ep.event_id = e.id
                  WHERE e.id = $1 AND ep.user_id = $2
@@ -127,198 +374,9 @@ export default function layoutEditorRouter(pool) {
                 [eventId]
             );
 
-            const floorMap = new Map();
-            const roomMap = new Map();
-
-            // Build floor and room structures.
-            for (const row of roomRows) {
-                const floorId = Number(row.floor_id);
-
-                if (!floorMap.has(floorId)) {
-                    floorMap.set(floorId, {
-                        id: floorId,
-                        name: row.floor_name,
-                        peak: null,
-                        rooms: []
-                    });
-                }
-
-                if (row.room_id === null) continue;
-
-                const roomId = Number(row.room_id);
-
-                const room = {
-                    id: roomId,
-                    name: row.room_name,
-                    floor_id: floorId,
-                    max_occupancy: Number(row.max_occupancy),
-                    peak: null,
-                    reading_count: 0
-                };
-
-                roomMap.set(roomId, room);
-                floorMap.get(floorId).rooms.push(room);
-            }
-
-            // Convert database readings to numbers and timestamps.
-            const readings = [];
-
-            for (const row of attendanceRows) {
-                const roomId = Number(row.room_id);
-                const timestamp = new Date(row.time).getTime();
-                const population = Number(row.population);
-
-                if (
-                    !roomMap.has(roomId) ||
-                    !Number.isFinite(timestamp) ||
-                    !Number.isFinite(population) ||
-                    population < 0
-                ) {
-                    continue;
-                }
-
-                readings.push({
-                    roomId,
-                    timestamp,
-                    population
-                });
-            }
-
-            // Sort defensively, since multiple readings may share a time.
-            readings.sort(
-                (a, b) =>
-                    a.timestamp - b.timestamp ||
-                    a.roomId - b.roomId
+            res.status(200).json(
+                calculateOccupancyPeaks({ event, roomRows, attendanceRows })
             );
-
-            const currentPopulation = new Map();
-
-            const venuePeak = {
-                population: null,
-                timestamp: null
-            };
-
-            // Update one peak only when a higher total is found.
-            function updatePeak(target, population, timestamp) {
-                if (
-                    target.population === null ||
-                    population > target.population
-                ) {
-                    target.population = population;
-                    target.timestamp = new Date(timestamp).toISOString();
-                }
-            }
-
-            // Calculate the total for a group only when every room
-            // has at least one known occupancy reading.
-            function groupTotal(rooms) {
-                if (rooms.length === 0) return null;
-
-                let total = 0;
-
-                for (const room of rooms) {
-                    if (!currentPopulation.has(room.id)) {
-                        return null;
-                    }
-
-                    total += currentPopulation.get(room.id);
-                }
-
-                return total;
-            }
-
-            const allRooms = Array.from(roomMap.values());
-
-            // Process every distinct timestamp. All readings with the
-            // same timestamp are applied before computing group totals.
-            let index = 0;
-
-            while (index < readings.length) {
-                const timestamp = readings[index].timestamp;
-
-                while (
-                    index < readings.length &&
-                    readings[index].timestamp === timestamp
-                ) {
-                    const reading = readings[index];
-                    const room = roomMap.get(reading.roomId);
-
-                    currentPopulation.set(
-                        reading.roomId,
-                        reading.population
-                    );
-
-                    room.reading_count++;
-
-                    if (!room.peak) {
-                        room.peak = {
-                            population: reading.population,
-                            timestamp: new Date(timestamp).toISOString()
-                        };
-                    } else {
-                        updatePeak(
-                            room.peak,
-                            reading.population,
-                            timestamp
-                        );
-                    }
-
-                    index++;
-                }
-
-                // Calculate simultaneous floor totals.
-                for (const floor of floorMap.values()) {
-                    const total = groupTotal(floor.rooms);
-
-                    if (total === null) continue;
-
-                    if (!floor.peak) {
-                        floor.peak = {
-                            population: total,
-                            timestamp: new Date(timestamp).toISOString()
-                        };
-                    } else {
-                        updatePeak(floor.peak, total, timestamp);
-                    }
-                }
-
-                // Calculate the venue total at this same timestamp.
-                const venueTotal = groupTotal(allRooms);
-
-                if (venueTotal !== null) {
-                    updatePeak(venuePeak, venueTotal, timestamp);
-                }
-            }
-
-            const floors = Array.from(floorMap.values());
-
-            res.status(200).json({
-                event: {
-                    id: Number(event.id),
-                    name: event.name
-                },
-
-                venue: {
-                    peak: venuePeak.population === null
-                        ? null
-                        : venuePeak,
-                    floor_count: floors.length,
-                    room_count: allRooms.length
-                },
-
-                floors: floors.map(floor => ({
-                    id: floor.id,
-                    name: floor.name,
-                    peak: floor.peak,
-                    rooms: floor.rooms.map(room => ({
-                        id: room.id,
-                        name: room.name,
-                        max_occupancy: room.max_occupancy,
-                        peak: room.peak,
-                        reading_count: room.reading_count
-                    }))
-                }))
-            });
 
         } catch (error) {
             console.error(

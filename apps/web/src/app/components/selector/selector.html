@@ -1,10 +1,16 @@
-<div class="selector-holder">
+<div class="selector-holder" role="tablist" [attr.aria-label]="ariaLabel()">
     @for (i of items(); track i) {
-        <div
+        <button
+            #optionButton
+            type="button"
+            role="tab"
             [class.selecter]="i === selected()"
+            [attr.aria-selected]="i === selected()"
+            [attr.tabindex]="i === selected() ? 0 : -1"
             (click)="select(i)"
+            (keydown)="onKeydown($event, $index)"
         >
             {{ i }}
-        </div>
+        </button>
     }
 </div>

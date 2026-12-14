@@ -31,8 +31,12 @@ export class Event {
     computation: () => null,
   });
 
+  floorList = computed(() =>
+    this.floors.hasValue() ? this.floors.value() : []
+  );
+
   currentFloor = computed(() => {
-    const floors = this.floors.value() ?? [];
+    const floors = this.floorList();
 
     const selectedId = this.selectedFloorId();
     return selectedId === null ? floors[0] : findById(floors, selectedId);
@@ -52,11 +56,23 @@ export class Event {
     computation: () => null,
   });
 
+  roomList = computed(() =>
+    this.rooms.hasValue() ? this.rooms.value() : []
+  );
+
   currentRoom = computed(() => {
-    const rooms = this.rooms.value() ?? [];
+    const rooms = this.roomList();
     const selectedId = this.selectedRoomId();
 
     return selectedId === null ? rooms[0] : findById(rooms, selectedId);
+  });
+
+  eventStartDate = computed(() => {
+    if (!this.event.hasValue()) return null;
+    const raw = this.event.value().start_time;
+    if (!raw) return null;
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? null : new Date(ms);
   });
 
   selectFloor(value: string) {

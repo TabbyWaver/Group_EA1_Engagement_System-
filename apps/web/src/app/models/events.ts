@@ -22,6 +22,8 @@ export interface EventDetails {
     name: string;
     url: string | null;
     date_and_time: string | null;
+    start_time?: string | null;
+    end_time?: string | null;
     rooms: Floors;
     permissions: string;
 }

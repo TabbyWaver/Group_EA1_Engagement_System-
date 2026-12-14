@@ -74,6 +74,8 @@ main > p {
 .login-card p {
     text-align: center;
     margin: 0;
+    color: #B91C1C;
+    font-weight: 600;
 }
 
 /* Smaller screens */

@@ -121,4 +121,50 @@ describe('Event', () => {
     expect(component.currentFloor()?.id).toBe(25);
     expect(component.currentRoom()?.id).toBe(201);
   });
+
+  it('renders human-readable date_and_time and structured start_time without crashing DatePipe', async () => {
+    http.expectOne('/api/events/42/floors').flush([]);
+    await fixture.whenStable();
+
+    component.event.set({
+      id: 42,
+      name: 'Winter Music Festival',
+      url: null,
+      date_and_time: 'Friday 27 to Sunday 29 November 2026',
+      start_time: '2026-11-27T13:00:00.000Z',
+      end_time: '2026-11-29T22:30:00.000Z',
+      rooms: {},
+      permissions: 'edit',
+    } as any);
+    expect(() => fixture.detectChanges()).not.toThrow();
+    const meta = fixture.nativeElement.querySelector('.event-meta')?.textContent ?? '';
+    expect(meta).toContain('2026');
+    expect(meta).toContain('edit');
+  });
+
+  it('shows floor error state without throwing when floors request fails', async () => {
+    http.expectOne('/api/events/42/floors').flush(
+      { error: 'Failed to fetch floors' },
+      { status: 500, statusText: 'Server Error' }
+    );
+    await fixture.whenStable();
+    expect(() => fixture.detectChanges()).not.toThrow();
+    expect(component.currentFloor()).toBeUndefined();
+    expect(component.currentRoom()).toBeUndefined();
+    expect(fixture.nativeElement.textContent).toContain("Couldn't load the floors.");
+  });
+
+  it('shows room error state without throwing when rooms request fails', async () => {
+    http.expectOne('/api/events/42/floors').flush([{ id: '10', name: 'Ground' }]);
+    await expect.poll(() => component.currentFloor()?.id).toBe('10');
+    TestBed.tick();
+    http.expectOne('/api/floors/10/rooms').flush(
+      { error: 'Failed to fetch rooms' },
+      { status: 500, statusText: 'Server Error' }
+    );
+    await fixture.whenStable();
+    expect(() => fixture.detectChanges()).not.toThrow();
+    expect(component.currentRoom()).toBeUndefined();
+    expect(fixture.nativeElement.textContent).toContain("Couldn't load room activity.");
+  });
 });

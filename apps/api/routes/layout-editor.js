@@ -63,7 +63,7 @@ const CAN_EDIT = `EXISTS (
     WHERE ep.event_id = e.id AND ep.user_id = $1 AND ep.permissions = ANY($2)
 )`;
 
-const FIELDS = `e.id::int AS id, e.name AS title, e.date_and_time AS date`;
+const FIELDS = `e.id::int AS id, e.name AS title, e.date_and_time AS date, e.start_time, e.end_time`;
 
 /** Reads an event's floors and rooms as { floorName: [{ name, svgpath }] } */
 async function readLayout(db, eventId) {
@@ -193,7 +193,9 @@ export default function layoutEditorRouter(pool) {
         const start = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
         const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
 
+        let eventId;
         const client = await pool.connect();
+        let inTransaction = false;
         try {
             const dupe = await client.query('SELECT 1 FROM events WHERE LOWER(name) = LOWER($1)', [title]);
             if (dupe.rows.length) {
@@ -201,25 +203,41 @@ export default function layoutEditorRouter(pool) {
             }
 
             await client.query('BEGIN');
+            inTransaction = true;
             const { rows } = await client.query(
                 `INSERT INTO events (name, date_and_time, host_id, start_time, end_time)
                  VALUES ($1, $2, $3, $4, $5)
                  RETURNING id::int AS id`,
                 [title, date, req.session.userId, start, end]
             );
-            const eventId = rows[0].id;
+            eventId = rows[0].id;
             await client.query(
                 'INSERT INTO eventpermissions (user_id, event_id, permissions) VALUES ($1, $2, $3)',
                 [req.session.userId, eventId, CREATOR_PERMISSION]
             );
             await writeLayout(client, eventId, layout);
             await client.query('COMMIT');
-            res.status(201).json({ id: eventId, title, date, layout: await readLayout(pool, eventId) });
+            inTransaction = false;
         } catch (error) {
-            await client.query('ROLLBACK').catch(() => {});
-            fail(res, error, 'create layout');
+            if (inTransaction) await client.query('ROLLBACK').catch(() => {});
+            return fail(res, error, 'create layout');
         } finally {
             client.release();
+        }
+
+        // Perform post-commit reads only after releasing the transaction client
+        // so concurrent saves cannot exhaust the connection pool.
+        try {
+            res.status(201).json({
+                id: eventId,
+                title,
+                date,
+                start_time: start.toISOString(),
+                end_time: end.toISOString(),
+                layout: await readLayout(pool, eventId),
+            });
+        } catch (error) {
+            fail(res, error, 'create layout');
         }
     });
 
@@ -234,6 +252,7 @@ export default function layoutEditorRouter(pool) {
         const layout = req.body.layout ?? null;
 
         const client = await pool.connect();
+        let inTransaction = false;
         try {
             const allowed = await client.query(
                 `SELECT 1 FROM events e WHERE e.id = $3 AND ${CAN_EDIT}`,
@@ -252,6 +271,7 @@ export default function layoutEditorRouter(pool) {
             }
 
             await client.query('BEGIN');
+            inTransaction = true;
             await client.query(
                 `UPDATE events SET
                     name = COALESCE($2, name),
@@ -261,14 +281,21 @@ export default function layoutEditorRouter(pool) {
             );
             if (layout) await writeLayout(client, id, layout);
             await client.query('COMMIT');
+            inTransaction = false;
+        } catch (error) {
+            if (inTransaction) await client.query('ROLLBACK').catch(() => {});
+            return fail(res, error, 'update layout');
+        } finally {
+            client.release();
+        }
 
+        // Perform post-commit reads only after releasing the transaction client
+        // so concurrent saves cannot exhaust the connection pool.
+        try {
             const { rows } = await pool.query(`SELECT ${FIELDS} FROM events e WHERE e.id = $1`, [id]);
             res.json({ ...rows[0], layout: await readLayout(pool, id) });
         } catch (error) {
-            await client.query('ROLLBACK').catch(() => {});
             fail(res, error, 'update layout');
-        } finally {
-            client.release();
         }
     });
 

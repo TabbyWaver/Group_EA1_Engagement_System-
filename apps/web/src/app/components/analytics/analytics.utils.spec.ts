@@ -29,6 +29,26 @@ describe('getOccupancyHistory', () => {
       { timestamp: Date.parse(later), population: 12 },
     ]);
   });
+
+  it('resolves conflicting duplicate timestamps deterministically regardless of input order', () => {
+    const firstOrder = getOccupancyHistory({
+      ...room,
+      occupancy: [
+        { time: earlier, population: 10 },
+        { time: earlier, population: 25 },
+      ],
+    });
+    const reverseOrder = getOccupancyHistory({
+      ...room,
+      occupancy: [
+        { time: earlier, population: 25 },
+        { time: earlier, population: 10 },
+      ],
+    });
+
+    expect(firstOrder).toEqual([{ timestamp: Date.parse(earlier), population: 25 }]);
+    expect(reverseOrder).toEqual(firstOrder);
+  });
 });
 
 describe('getRoomSummary', () => {

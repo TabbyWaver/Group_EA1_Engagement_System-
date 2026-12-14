@@ -731,7 +731,7 @@ export class Editor implements OnInit, AfterViewInit {
         if (!this.loadJson(rec.layout, 'saved')) return;
         this.persisted = { id, title: rec.title };
         this.title = rec.title;
-        this.date = String(rec.date);
+        this.date = this.toDateInputValue(rec);
         this.undoStack = [];
         this.redoStack = [];
         this.setStatus(`Loaded "${rec.title}"`);
@@ -768,6 +768,21 @@ export class Editor implements OnInit, AfterViewInit {
         this.showToast(`Couldn't save: ${this.errMsg(e)}`, 'error', 6000);
       },
     });
+  }
+
+  private toDateInputValue(rec: Pick<LayoutSummary, 'date' | 'start_time'>): string {
+    if (rec.start_time) {
+      const ms = Date.parse(rec.start_time);
+      if (!Number.isNaN(ms)) return new Date(ms).toISOString().slice(0, 10);
+    }
+    const raw = String(rec.date ?? '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? '' : new Date(ms).toISOString().slice(0, 10);
+  }
+
+  formatLayoutDate(rec: Pick<LayoutSummary, 'date' | 'start_time'>): string {
+    return this.toDateInputValue(rec) || String(rec.date ?? '');
   }
 
   private errMsg(e: any): string {

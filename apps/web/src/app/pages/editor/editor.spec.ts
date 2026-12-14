@@ -375,4 +375,26 @@ describe('Editor', () => {
       { name: 'Draft', svgpath: '' },
     ]);
   });
+
+  it('derives a valid YYYY-MM-DD date input and dropdown label from structured start_time', async () => {
+    const seeded: LayoutRecord = {
+      id: 1,
+      title: 'Product Demo Day',
+      date: 'Saturday 14 November 2026',
+      start_time: '2026-11-14T08:30:00.000Z',
+      end_time: '2026-11-14T17:00:00.000Z',
+      layout: first.layout,
+    } as LayoutRecord;
+    list([seeded]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const optionText = fixture.nativeElement.querySelectorAll('[aria-label="Saved layouts"] option')[1]?.textContent ?? '';
+    expect(optionText).toContain('2026-11-14');
+    expect(optionText).not.toContain('Saturday 1');
+
+    request(seeded.id).flush(seeded);
+    await fixture.whenStable();
+    expect(editor.date).toBe('2026-11-14');
+  });
 });

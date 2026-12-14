@@ -7,6 +7,8 @@ export interface LayoutSummary {
   id: number;
   title: string;
   date: string;
+  start_time?: string;
+  end_time?: string;
 }
 
 export interface LayoutRecord extends LayoutSummary {

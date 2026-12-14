@@ -15,7 +15,7 @@
         <p>It may have been removed, or you may not have access to it.</p>
         <a class="btn btn-primary" routerLink="/home">Back to events</a>
     </div>
-    } @else {
+    } @else if (event.hasValue()) {
     @if (event.value(); as e) {
     <header class="event-hero">
         <span class="eyebrow">Event</span>
@@ -24,7 +24,11 @@
         <div class="event-meta">
             <span class="meta-chip">
                 <span aria-hidden="true">◷</span>
-                {{ e.date_and_time | date: 'EEE d MMM y, HH:mm' }}
+                @if (eventStartDate(); as startDate) {
+                    {{ startDate | date: 'EEE d MMM y, HH:mm' }}
+                } @else {
+                    {{ e.date_and_time }}
+                }
             </span>
             <span class="meta-chip meta-chip-brand">
                 <span aria-hidden="true">●</span>
@@ -63,14 +67,14 @@
                 <p>Loading floors...</p>
                 } @else if (floors.error()) {
                 <p>Couldn't load the floors.</p>
-                } @else if (floors.value()?.length) {
+                } @else if (floorList().length) {
 
                 <div class="analytics-controls">
                     <label>
                         Floor
                         <select #floorSelect [value]="currentFloor()?.id ?? ''"
                             (change)="selectFloor(floorSelect.value)">
-                            @for (floor of floors.value() ?? []; track floor.id) {
+                            @for (floor of floorList(); track floor.id) {
                             <option [value]="floor.id">{{ floor.name }}</option>
                             }
                         </select>
@@ -79,8 +83,8 @@
                     <label>
                         Room
                         <select #roomSelect [value]="currentRoom()?.id ?? ''" (change)="selectRoom(roomSelect.value)"
-                            [disabled]="rooms.isLoading() || !rooms.value()?.length">
-                            @for (room of rooms.value() ?? []; track room.id) {
+                            [disabled]="rooms.isLoading() || !roomList().length">
+                            @for (room of roomList(); track room.id) {
                             <option [value]="room.id">{{ room.name }}</option>
                             }
                         </select>
@@ -92,7 +96,7 @@
                 } @else if (rooms.error()) {
                 <p>Couldn't load room activity.</p>
                 } @else if (currentRoom(); as room) {
-                <app-occupancy-chart [room]="room" />
+                <app-occupancy-chart [room]="room" [eventStart]="e.start_time" [eventEnd]="e.end_time" />
                 } @else {
                 <p>No rooms available on this floor.</p>
                 }

@@ -49,7 +49,7 @@ describe('Map', () => {
     await fixture.whenStable();
     expect(component.currentFloor()?.id).toBe(10);
 
-    const options = fixture.nativeElement.querySelectorAll('app-selector .selector-holder > div');
+    const options = fixture.nativeElement.querySelectorAll('app-selector .selector-holder > button');
     expect(options[1].textContent.trim()).toBe('Upper');
     options[1].click();
     fixture.detectChanges();
@@ -159,5 +159,229 @@ describe('Map', () => {
     expect(component.roomStats()[0].population).toBe(12);
     component.offsetMinutes.set(30);
     expect(component.roomStats()[0].population).toBe(24);
+  });
+
+  it('resolves duplicate timestamps deterministically and scopes room peak to the event window', () => {
+    component.event.set({
+      id: 42, start_time: '2026-11-27T10:00:00Z', end_time: '2026-11-27T11:00:00Z',
+    });
+    component.rooms.set([{
+      id: '108', name: 'Studio', shape: '', permissions: [], max_occupancy: 40,
+      occupancy: [
+        { time: '2026-11-27T09:50:00Z', population: 38 }, // pre-event
+        { time: '2026-11-27T10:15:00Z', population: 12 },
+        { time: '2026-11-27T10:15:00Z', population: 26 },
+        { time: '2026-11-27T11:15:00Z', population: 39 }, // post-event
+      ],
+    }]);
+
+    component.offsetMinutes.set(15);
+    expect(component.roomStats()[0].population).toBe(26);
+    expect(component.roomStats()[0].peakPopulation).toBe(26);
+  });
+
+  it('treats activity intervals as start-inclusive and end-exclusive at shared boundaries', async () => {
+    component.event.set({
+      id: 42, start_time: '2026-11-27T10:00:00Z', end_time: '2026-11-27T12:00:00Z',
+    });
+    component.activities.set([
+      { name: 'Session A', start_time: '2026-11-27T10:00:00Z', end_time: '2026-11-27T11:00:00Z', permissions: [] },
+      { name: 'Session B', start_time: '2026-11-27T11:00:00Z', end_time: '2026-11-27T12:00:00Z', permissions: [] },
+    ]);
+
+    component.offsetMinutes.set(60); // 11:00 exactly
+    expect(component.activeActivities().map(a => a.name)).toEqual(['Session B']);
+  });
+
+  it('visits every recorded sample at 1x playback on long events without skipping while keeping faster speeds', () => {
+    vi.useFakeTimers();
+    try {
+      // 3-day event (3450 min): naive Math.ceil(3450/600)=6 min would skip 5-min samples!
+      component.event.set({
+        id: 3, start_time: '2026-11-27T13:00:00Z', end_time: '2026-11-29T22:30:00Z',
+      });
+      component.rooms.set([{
+        id: '27', name: 'Main Stage', shape: '', permissions: [], max_occupancy: 4000,
+        occupancy: [
+          { time: '2026-11-27T13:00:00Z', population: 10 },
+          { time: '2026-11-27T13:05:00Z', population: 500 },
+          { time: '2026-11-27T13:10:00Z', population: 20 },
+        ],
+      }]);
+
+      const visited: number[] = [];
+      component.startPlayback();
+      for (let i = 0; i < 3; i++) {
+        vi.advanceTimersByTime(100);
+        visited.push(component.offsetMinutes());
+      }
+      component.pausePlayback();
+
+      expect(visited).toContain(5);
+      expect(visited).toContain(10);
+
+      // Faster speed still advances further per tick.
+      component.offsetMinutes.set(0);
+      component.playbackSpeed.set(5);
+      component.startPlayback();
+      vi.advanceTimersByTime(100);
+      const fastOffset = component.offsetMinutes();
+      component.pausePlayback();
+      expect(fastOffset).toBeGreaterThan(10);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('M16: renders a heatmap capacity legend and indicates over-capacity and invalid capacity states', () => {
+    component.event.set({
+      id: 42, start_time: '2026-11-27T10:00:00Z', end_time: '2026-11-27T11:00:00Z',
+    });
+    component.rooms.set([
+      {
+        id: '101', name: 'Packed Hall', shape: '', permissions: [], max_occupancy: 40,
+        occupancy: [{ time: '2026-11-27T10:00:00Z', population: 50 }],
+      },
+      {
+        id: '102', name: 'Unrated Room', shape: '', permissions: [], max_occupancy: 0,
+        occupancy: [{ time: '2026-11-27T10:00:00Z', population: 10 }],
+      },
+    ]);
+    component.toggleExpanded();
+    fixture.detectChanges();
+
+    const legend: HTMLElement | null = fixture.nativeElement.querySelector('.map-heatmap-legend');
+    expect(legend).not.toBeNull();
+    expect(legend?.textContent).toContain('0%');
+    expect(legend?.textContent).toContain('100%');
+    expect(legend?.textContent).toMatch(/over capacity/i);
+    expect(legend?.textContent).toMatch(/no data|unavailable/i);
+
+    const rows: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('.map-room-list .map-room-row');
+    expect(rows[0].textContent).toContain('125%');
+    expect(rows[0].textContent).toMatch(/over capacity/i);
+    expect(rows[1].textContent).toMatch(/capacity unavailable/i);
+  });
+
+  it('M15: exposes a reset-view button that invokes camera fitting', () => {
+    const fitSpy = vi.fn();
+    component['fitBuildingToView'] = fitSpy;
+    fixture.detectChanges();
+
+    const resetBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector('.map-reset-button');
+    expect(resetBtn).not.toBeNull();
+    resetBtn?.click();
+    expect(fitSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('M18: caches parsed room occupancy series so timeline scrubbing does not re-parse timestamps', () => {
+    component.event.set({
+      id: 42, start_time: '2026-11-27T10:00:00Z', end_time: '2026-11-27T11:00:00Z',
+    });
+    component.rooms.set([{
+      id: '108', name: 'Studio', shape: '', permissions: [], max_occupancy: 40,
+      occupancy: [
+        { time: '2026-11-27T10:00:00Z', population: 10 },
+        { time: '2026-11-27T10:15:00Z', population: 20 },
+        { time: '2026-11-27T10:30:00Z', population: 30 },
+      ],
+    }]);
+
+    // Trigger initial parse and cache warm-up.
+    expect(component.roomStats()[0].population).toBe(10);
+
+    const parseSpy = vi.spyOn(Date, 'parse');
+    try {
+      component.offsetMinutes.set(15);
+      expect(component.roomStats()[0].population).toBe(20);
+      component.offsetMinutes.set(30);
+      expect(component.roomStats()[0].population).toBe(30);
+      expect(parseSpy).not.toHaveBeenCalled();
+    } finally {
+      parseSpy.mockRestore();
+    }
+  });
+
+  it('M19: disposes owned Three.js building meshes when the component is destroyed', () => {
+    component['ready'].set(true);
+    component['buildRooms']([
+      {
+        id: '108', name: 'Studio', shape: 'M 0 0 L 100 0 L 100 80 L 0 80 Z',
+        permissions: [], max_occupancy: 40, occupancy: [],
+      },
+    ]);
+    const mesh = component['roomMeshes'][0].mesh;
+    const geoDispose = vi.spyOn(mesh.geometry, 'dispose');
+    const matDispose = vi.spyOn(mesh.material, 'dispose');
+
+    fixture.destroy();
+
+    expect(geoDispose).toHaveBeenCalledTimes(1);
+    expect(matDispose).toHaveBeenCalledTimes(1);
+    expect(component['roomMeshes'].length).toBe(0);
+  });
+
+  it('M25: supports persistent room selection for keyboard/touch users without removing hover', async () => {
+    const start = '2026-11-27T10:00:00Z';
+    const end = '2026-11-27T11:00:00Z';
+    component.event.set({ id: 42, start_time: start, end_time: end });
+    component.floors.set([{ id: 10, name: 'Ground', permissions: [] }]);
+    fixture.detectChanges();
+    http.expectOne('/api/floors/10/rooms').flush([
+      { id: '108', name: 'Studio', shape: '', permissions: [], max_occupancy: 40, occupancy: [{ time: start, population: 18 }] },
+      { id: '109', name: 'Lobby', shape: '', permissions: [], max_occupancy: 80, occupancy: [{ time: start, population: 25 }] },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Select a room via the keyboard-accessible room button without expanding or hovering.
+    const roomBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector('.map-room-chip');
+    expect(roomBtn).not.toBeNull();
+    roomBtn?.click();
+    fixture.detectChanges();
+    http.expectOne('/api/rooms/108/activities').flush([
+      { name: 'Design Review', start_time: start, end_time: end, permissions: [] },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Selected room details & activities stay visible even with no pointer hover.
+    expect(component.hoveredStats()).toBeNull();
+    const panel: HTMLElement | null = fixture.nativeElement.querySelector('.map-selected-panel');
+    expect(panel?.textContent).toContain('Studio');
+    expect(panel?.textContent).toContain('18 / 40');
+    expect(panel?.textContent).toContain('Design Review');
+  });
+
+  it('M26: expanded map acts as an accessible dialog with focus trap, Escape close, and focus restoration', async () => {
+    fixture.detectChanges();
+    const expandBtn: HTMLButtonElement = fixture.nativeElement.querySelector('.map-expand-button:not(.map-reset-button)');
+    expandBtn.focus();
+    expandBtn.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    const shell: HTMLElement = fixture.nativeElement.querySelector('.map-shell');
+    expect(shell.getAttribute('role')).toBe('dialog');
+    expect(shell.getAttribute('aria-modal')).toBe('true');
+    expect(shell.contains(document.activeElement)).toBe(true);
+
+    // Tab at last focusable element wraps back to first focusable element inside the dialog.
+    const focusables = Array.from(
+      shell.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    );
+    expect(focusables.length).toBeGreaterThan(1);
+    const last = focusables[focusables.length - 1];
+    last.focus();
+    last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(focusables[0]);
+
+    // Escape closes the dialog and restores focus to the trigger button.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(component.expanded()).toBe(false);
+    expect(shell.getAttribute('role')).toBeNull();
+    expect(document.activeElement).toBe(expandBtn);
   });
 });
