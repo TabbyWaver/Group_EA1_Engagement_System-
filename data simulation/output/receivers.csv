@@ -1,0 +1,39 @@
+receiver_id,code,room_id,name,kind
+1,R001,1,Entrance Hall reader,room
+2,R002,2,Atrium reader,room
+3,R003,3,Registration reader,room
+4,R004,4,Demo Zone A reader,room
+5,R005,5,Demo Zone B reader,room
+6,R006,6,Auditorium reader,room
+7,R007,7,Speaker Lounge reader,room
+8,R008,8,Corridor reader,room
+9,R009,9,Meeting Room A reader,room
+10,R010,10,Meeting Room B reader,room
+11,R011,11,Exhibition Hall reader,room
+12,R012,12,Main Hall reader,room
+13,R013,13,Cloakroom reader,room
+14,R014,14,Foyer reader,room
+15,R015,15,Café reader,room
+16,R016,16,Seminar Room 1 reader,room
+17,R017,17,Boardroom reader,room
+18,R018,18,Meeting Room 1 reader,room
+19,R019,19,Breakout Space reader,room
+20,R020,20,Meeting Room 2 reader,room
+21,R021,21,Workshop A reader,room
+22,R022,22,Workshop B reader,room
+23,R023,23,Landing reader,room
+24,R024,24,Lounge reader,room
+25,R025,25,Poster Gallery reader,room
+26,R026,26,Green Room reader,room
+27,R027,27,Main Stage Arena reader,room
+28,R028,28,Second Stage reader,room
+29,R029,29,Dance Tent reader,room
+30,R030,30,Food & Bar Village reader,room
+31,R031,31,Entrance Plaza reader,room
+32,R032,32,Chill-out Zone reader,room
+33,R033,1,Entrance Hall entry gate,entry_gate
+34,R034,1,Entrance Hall exit gate,exit_gate
+35,R035,14,Foyer entry gate,entry_gate
+36,R036,14,Foyer exit gate,exit_gate
+37,R037,31,Entrance Plaza entry gate,entry_gate
+38,R038,31,Entrance Plaza exit gate,exit_gate

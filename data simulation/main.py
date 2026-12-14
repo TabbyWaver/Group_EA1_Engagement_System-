@@ -52,6 +52,7 @@ Standard library only; Python 3.9+. Needs db/slight_automation.py (found next
 to this script or in ../db).
 """
 
+from connection import connect
 import argparse
 import csv
 import importlib.util
@@ -72,6 +73,15 @@ ENTRY, EXIT_T, PRESENCE = "entry", "exit", "presence"
 DEFAULT_VIP_SHARE = 0.08
 VIP_SHARE = {"Winter Music Festival": 0.05}
 
+def executeSQL(connectione, cursore, querye):
+    try:
+        r = cursore.execute(querye)
+        connectione.commit()
+        return r
+    except Exception as e:
+        print("AAAGHHH:", e)
+        connectione.rollback()
+        return 1
 
 def load_base(path=None):
     """Import the existing simulator so VENUES/seed parsing are not duplicated."""
