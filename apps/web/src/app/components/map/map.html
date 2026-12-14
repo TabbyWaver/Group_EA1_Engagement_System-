@@ -6,6 +6,11 @@
     <div class="map-topbar">
         <span class="map-topbar-title">Venue floor plan</span>
         <div class="map-topbar-actions">
+            <button type="button" class="map-expand-button map-labels-button" (click)="toggleLabels()"
+                [attr.aria-pressed]="showLabels()"
+                aria-label="Toggle 3D room labels" title="Show or hide room name labels on the 3D map">
+                {{ showLabels() ? 'Labels: On' : 'Labels: Off' }}
+            </button>
             <button type="button" class="map-expand-button map-reset-button" (click)="resetView()"
                 aria-label="Reset 3D map view" title="Reset camera to fit floor plan">
                 ↺ Reset view
@@ -30,10 +35,10 @@
             <div class="map-heatmap-legend" role="note" aria-label="Occupancy heatmap legend">
                 <span class="map-legend-title">Occupancy (% of capacity)</span>
                 <div class="map-legend-scale">
-                    <span>0%</span>
+                    <span>Low (0%)</span>
                     <span class="map-legend-bar" aria-hidden="true"></span>
-                    <span>50%</span>
-                    <span>100%</span>
+                    <span>Medium (50%)</span>
+                    <span>High (100%)</span>
                 </div>
                 <span class="map-legend-item">
                     <i class="map-legend-swatch map-legend-swatch-over" aria-hidden="true"></i>

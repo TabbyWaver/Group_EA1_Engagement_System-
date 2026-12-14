@@ -122,19 +122,63 @@ type RoomMesh = {
 // Dispose all owned geometries, materials and textures beneath an Object3D.
 function disposeObject3D(root: THREE.Object3D): void {
     root.traverse(obj => {
-        if (!(obj instanceof THREE.Mesh)) return;
-        obj.geometry?.dispose();
-        const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const material of materials) {
-            if (!material) continue;
-            for (const value of Object.values(material)) {
-                if (value instanceof THREE.Texture) {
-                    value.dispose();
+        if (obj instanceof THREE.Mesh) {
+            obj.geometry?.dispose();
+            const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const material of materials) {
+                if (!material) continue;
+                for (const value of Object.values(material)) {
+                    if (value instanceof THREE.Texture) {
+                        value.dispose();
+                    }
                 }
+                material.dispose();
             }
-            material.dispose();
+        } else if (obj instanceof THREE.Sprite) {
+            obj.material.map?.dispose();
+            obj.material.dispose();
         }
     });
+}
+
+// Create a lightweight, non-interactive floating room label sprite above a room floor.
+function createRoomLabelSprite(text: string, center: THREE.Vector3): THREE.Sprite | null {
+    if (typeof document === 'undefined' || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent))) {
+        return null;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext?.('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = 'rgba(16, 24, 32, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect?.(4, 8, 248, 48, 12);
+    if (!ctx.roundRect) ctx.rect(4, 8, 248, 48);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const label = text.length > 20 ? `${text.slice(0, 19)}…` : text;
+    ctx.fillText(label, 128, 32, 232);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(material);
+    sprite.position.set(center.x, 26, center.z);
+    sprite.scale.set(90, 22.5, 1);
+    sprite.renderOrder = 2;
+    sprite.userData['isRoomLabel'] = true;
+    // Prevent labels from intercepting room floor hover/click raycasts.
+    sprite.raycast = () => {};
+    return sprite;
 }
 
 // Colour one room for time `t`; grey if there's no time, no reading yet or no capacity
@@ -527,6 +571,11 @@ export class Map {
     private building = new THREE.Group();
     private ready = signal(false);
     private fitBuildingToView?: () => void;
+    showLabels = signal(true);
+
+    toggleLabels(): void {
+        this.showLabels.update(v => !v);
+    }
 
     resetView(): void {
         this.fitBuildingToView?.();
@@ -557,6 +606,13 @@ export class Map {
             const now = this.currentMs();
             if (!this.ready()) return;
             for (const room of this.roomMeshes) paintRoom(room, now);
+        });
+
+        effect(() => {
+            const visible = this.showLabels();
+            this.building.traverse(obj => {
+                if (obj.userData['isRoomLabel']) obj.visible = visible;
+            });
         });
 
     }
@@ -1075,6 +1131,18 @@ export class Map {
             mesh.userData['roomId'] = room.id;
             mesh.rotation.x = -Math.PI / 2;
             this.building.add(mesh);
+
+            // Add a floating 3D room label centered over the room floor.
+            mesh.geometry.computeBoundingBox();
+            if (mesh.geometry.boundingBox) {
+                const center = mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+                // After -90deg X rotation, local (x, y, 0) maps to world (x, 0, -y).
+                const sprite = createRoomLabelSprite(room.name, new THREE.Vector3(center.x, 0, -center.y));
+                if (sprite) {
+                    sprite.visible = untracked(this.showLabels);
+                    this.building.add(sprite);
+                }
+            }
 
             const entry: RoomMesh = {
                 mesh,

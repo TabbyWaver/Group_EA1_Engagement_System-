@@ -58,6 +58,7 @@ main > p {
 .login-card input {
     width: 100%;
     max-width: none;
+    box-sizing: border-box;
 }
 
 /* Login button */
@@ -67,7 +68,9 @@ main > p {
 
 /* Reset password link */
 .login-card a {
+    align-self: center;
     text-align: center;
+    white-space: nowrap;
 }
 
 /* Error message */

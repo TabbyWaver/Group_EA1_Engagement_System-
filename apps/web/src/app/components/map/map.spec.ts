@@ -355,7 +355,7 @@ describe('Map', () => {
 
   it('M26: expanded map acts as an accessible dialog with focus trap, Escape close, and focus restoration', async () => {
     fixture.detectChanges();
-    const expandBtn: HTMLButtonElement = fixture.nativeElement.querySelector('.map-expand-button:not(.map-reset-button)');
+    const expandBtn: HTMLButtonElement = fixture.nativeElement.querySelector('button[aria-label="Expand map"]');
     expandBtn.focus();
     expandBtn.click();
     fixture.detectChanges();
@@ -383,5 +383,71 @@ describe('Map', () => {
     expect(component.expanded()).toBe(false);
     expect(shell.getAttribute('role')).toBeNull();
     expect(document.activeElement).toBe(expandBtn);
+  });
+
+  it('K16: displays Low/Medium/High occupancy legend text and supports toggling 3D room labels', () => {
+    fixture.detectChanges();
+    const legend: HTMLElement = fixture.nativeElement.querySelector('.map-heatmap-legend');
+    expect(legend.textContent).toContain('Low (0%)');
+    expect(legend.textContent).toContain('Medium (50%)');
+    expect(legend.textContent).toContain('High (100%)');
+
+    const labelsBtn: HTMLButtonElement = fixture.nativeElement.querySelector('.map-labels-button');
+    expect(labelsBtn.getAttribute('aria-pressed')).toBe('true');
+    labelsBtn.click();
+    fixture.detectChanges();
+    expect(component.showLabels()).toBe(false);
+    expect(labelsBtn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('K6 Test 9 & K8 Test 22/23: verifies hotspot heatmap shading, forward/backward replay, and room-level occupancy', () => {
+    const t0 = '2026-11-27T10:00:00Z';
+    const t1 = '2026-11-27T10:30:00Z';
+    const shape = 'M 0 0 L 100 0 L 100 80 L 0 80 Z';
+    component.event.set({ id: 99, start_time: t0, end_time: '2026-11-27T11:00:00Z' });
+    component['ready'].set(true);
+    component.rooms.set([
+      {
+        id: '1', name: 'Room A', shape, permissions: [], max_occupancy: 60,
+        occupancy: [{ time: t0, population: 100 }, { time: t1, population: 20 }],
+      },
+      {
+        id: '2', name: 'Room B', shape, permissions: [], max_occupancy: 60,
+        occupancy: [{ time: t0, population: 50 }, { time: t1, population: 50 }],
+      },
+      {
+        id: '3', name: 'Room C', shape, permissions: [], max_occupancy: 60,
+        occupancy: [{ time: t0, population: 10 }, { time: t1, population: 10 }],
+      },
+    ]);
+    fixture.detectChanges();
+
+    // Test 9: At 10:00 (capacity/threshold = 60), Room A (100) is over capacity (red), B (50) and C (10) are not.
+    const statsAtStart = component.roomStats();
+    expect(statsAtStart[0]).toMatchObject({ name: 'Room A', population: 100, isOverCapacity: true });
+    expect(statsAtStart[1]).toMatchObject({ name: 'Room B', population: 50, isOverCapacity: false });
+    expect(statsAtStart[2]).toMatchObject({ name: 'Room C', population: 10, isOverCapacity: false });
+
+    const colorA0 = component['roomMeshes'][0].mesh.material.color.getHexString();
+    const colorC0 = component['roomMeshes'][2].mesh.material.color.getHexString();
+    expect(colorA0).toBe('ff2020'); // clamped red at >= 100% capacity
+    expect(colorC0).not.toBe('ff2020');
+
+    // Test 22: Moving forward to 10:30 updates Room A occupancy & shading; moving backward restores 10:00 state.
+    component.offsetMinutes.set(30);
+    fixture.detectChanges();
+    expect(component.roomStats()[0]).toMatchObject({ population: 20, isOverCapacity: false });
+    expect(component['roomMeshes'][0].mesh.material.color.getHexString()).not.toBe('ff2020');
+
+    component.offsetMinutes.set(0);
+    fixture.detectChanges();
+    expect(component.roomStats()[0]).toMatchObject({ population: 100, isOverCapacity: true });
+    expect(component['roomMeshes'][0].mesh.material.color.getHexString()).toBe('ff2020');
+
+    // Test 23: Selecting Room B displays exact authoritative occupancy (50 / 60).
+    component.toggleRoomSelection('2');
+    fixture.detectChanges();
+    http.expectOne('/api/rooms/2/activities').flush([]);
+    expect(component.inspectedStats()).toMatchObject({ name: 'Room B', population: 50, capacity: 60 });
   });
 });
