@@ -3,19 +3,21 @@
     <h1>Building layout editor</h1>
 
     <div class="record">
-      <select [ngModel]="layoutId"
+      <select [ngModel]="pendingLoad?.id ?? layoutId"
               (ngModelChange)="loadLayout($event)"
-              [disabled]="!apiOnline"
+              [disabled]="!apiOnline || writing"
               aria-label="Saved layouts">
         <option [ngValue]="null">New layout</option>
-        <option *ngFor="let l of layouts" [ngValue]="l.id">{{ l.title }} ({{ l.date | slice: 0 : 10 }})</option>
+        <option *ngFor="let l of layouts" [ngValue]="l.id">{{ l.title }} ({{ formatLayoutDate(l) }})</option>
       </select>
       <input class="title" [(ngModel)]="title" placeholder="Event title" aria-label="Event title" />
       <input type="date" [(ngModel)]="date" aria-label="Event date" />
-      <button class="primary" (click)="save()" [disabled]="saving || !apiOnline">
-        {{ saving ? 'Saving…' : layoutId !== null ? 'Save changes' : 'Save as new' }}
+      <button class="primary" (click)="save()" [disabled]="!canWrite">
+        {{ pendingLoad ? 'Loading…' : saving ? 'Saving…' : layoutId !== null ? 'Save changes' : 'Save as new' }}
       </button>
-      <button (click)="deleteLayout()" [disabled]="layoutId === null || !apiOnline">Delete event</button>
+      <button (click)="deleteLayout()" [disabled]="layoutId === null || !canWrite">
+        {{ deleting ? 'Deleting…' : 'Delete event' }}
+      </button>
     </div>
 
     <button (click)="back()">Home</button>
@@ -209,7 +211,7 @@
       <div class="section-head">
         <h2>Layout JSON</h2>
         <span>
-          <button class="ghost" (click)="importOpen = true">Import</button>
+          <button class="ghost" (click)="importError = ''; importOpen = true">Import</button>
           <button class="ghost" (click)="copy('sql')">Copy for SQL</button>
           <button class="ghost" (click)="copy('json')">Copy</button>
         </span>
@@ -223,7 +225,8 @@
   <div class="dialog" role="dialog" aria-label="Import layout" (click)="$event.stopPropagation()">
     <h2>Import a layout</h2>
     <p>Paste layout JSON. The value straight from your SQL file, including the quotes and <code>::jsonb</code>, works too.</p>
-    <textarea rows="12" spellcheck="false" [(ngModel)]="importText"></textarea>
+    <textarea rows="12" spellcheck="false" [(ngModel)]="importText" (ngModelChange)="importError = ''"></textarea>
+    <div *ngIf="importError" class="field-error" role="alert">{{ importError }}</div>
     <div class="actions">
       <button class="ghost" (click)="importOpen = false">Cancel</button>
       <button class="primary" (click)="applyImport()">Import layout</button>

@@ -53,14 +53,32 @@ export default function floorsRouter(pool) {
                 [req.session.userId, req.params.id]
             );
 
+            if (rooms.length === 0) {
+                return res.status(200).json(rooms);
+            }
+
+            const roomIds = rooms.map(r => r.id);
+            const { rows: occupancyRows } = await pool.query(
+                `SELECT a.room_id, a.time, a.population
+                FROM attendance a
+                WHERE a.room_id = ANY($1)
+                ORDER BY a.room_id ASC, a.time ASC;`,
+                [roomIds]
+            );
+
+            const occupancyByRoom = new Map();
+            for (const row of occupancyRows) {
+                const key = String(row.room_id);
+                let list = occupancyByRoom.get(key);
+                if (!list) {
+                    list = [];
+                    occupancyByRoom.set(key, list);
+                }
+                list.push({ time: row.time, population: row.population });
+            }
+
             for (const r of rooms) {
-                const { rows: occupancyRows } = await pool.query(
-                    `SELECT a.time, a.population
-                    FROM attendance a
-                    WHERE a.room_id = $1;`,
-                    [r.id]
-                );
-                r.occupancy = occupancyRows;
+                r.occupancy = occupancyByRoom.get(String(r.id)) ?? [];
             }
 
             res.status(200).json(rooms);

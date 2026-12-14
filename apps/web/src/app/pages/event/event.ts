@@ -1,10 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { httpResource } from '@angular/common/http';
 import { Map, Floor, Room } from '../../components/map/map';
 import { OccupancyChart } from '../../components/analytics/occupancy-chart';
-import { EventDetails } from '../../models/events';
+import { ApiId, EventDetails, findById } from '../../models/events';
 
 @Component({
   imports: [Map, OccupancyChart, RouterLink],
@@ -15,7 +15,7 @@ import { EventDetails } from '../../models/events';
 export class Event {
   private router = inject(Router);
 
-  event_id = input.required<number>();
+  event_id = input.required<ApiId>();
 
   event = httpResource<EventDetails>(
     () => `/api/events/${encodeURIComponent(this.event_id())}`
@@ -26,13 +26,20 @@ export class Event {
     () => `/api/events/${encodeURIComponent(this.event_id())}/floors`
   );
 
-  selectedFloorId = signal<number | null>(null);
+  selectedFloorId = linkedSignal<ApiId, string | null>({
+    source: this.event_id,
+    computation: () => null,
+  });
+
+  floorList = computed(() =>
+    this.floors.hasValue() ? this.floors.value() : []
+  );
 
   currentFloor = computed(() => {
-    const floors = this.floors.value() ?? [];
+    const floors = this.floorList();
 
-    return floors.find(f => f.id === this.selectedFloorId())
-      ?? floors[0];
+    const selectedId = this.selectedFloorId();
+    return selectedId === null ? floors[0] : findById(floors, selectedId);
   });
 
   // Retrieve rooms and historical occupancy for the selected floor.
@@ -44,27 +51,36 @@ export class Event {
       : undefined;
   });
 
-  selectedRoomId = signal<number | null>(null);
-
-  currentRoom = computed(() => {
-    const rooms = this.rooms.value() ?? [];
-    const selectedId = this.selectedRoomId();
-
-    if (selectedId === null) {
-      return rooms[0];
-    }
-
-    return rooms.find(r => Number(r.id) === selectedId);
+  selectedRoomId = linkedSignal<ApiId | undefined, string | null>({
+    source: () => this.currentFloor()?.id,
+    computation: () => null,
   });
 
+  roomList = computed(() =>
+    this.rooms.hasValue() ? this.rooms.value() : []
+  );
+
+  currentRoom = computed(() => {
+    const rooms = this.roomList();
+    const selectedId = this.selectedRoomId();
+
+    return selectedId === null ? rooms[0] : findById(rooms, selectedId);
+  });
+
+  eventStartDate = computed(() => {
+    if (!this.event.hasValue()) return null;
+    const raw = this.event.value().start_time;
+    if (!raw) return null;
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? null : new Date(ms);
+  });
 
   selectFloor(value: string) {
-    this.selectedFloorId.set(Number(value));
-    this.selectedRoomId.set(null);
+    this.selectedFloorId.set(value);
   }
 
   selectRoom(value: string) {
-    this.selectedRoomId.set(Number(value));
+    this.selectedRoomId.set(value);
   }
 
   back() {

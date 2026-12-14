@@ -1,20 +1,22 @@
+import type { ApiId } from '../../models/events';
+
 export interface OccupancyReading {
   time: string;
   population: number | string;
 }
 
 export interface AnalyticsRoom {
-  id: number;
+  id: ApiId;
   name: string;
   shape: string;
-  max_occupancy: number;
+  max_occupancy: number | string;
   occupancy: OccupancyReading[];
 }
 
 export interface AnalyticsFloor {
-  id: number;
+  id: ApiId;
   name: string;
-  event_id: number;
+  event_id: ApiId;
 }
 
 export interface RoomOccupancyPoint {
@@ -23,7 +25,7 @@ export interface RoomOccupancyPoint {
 }
 
 export interface RoomOccupancySummary {
-  roomId: number;
+  roomId: ApiId;
   roomName: string;
   capacity: number;
   currentOccupancy: number | null;
