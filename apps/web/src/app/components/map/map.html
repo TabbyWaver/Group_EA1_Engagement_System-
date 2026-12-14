@@ -79,14 +79,12 @@
                 </button>
                 }
             </div>
-            @if (inspectedStats(); as selected) {
+            @if (selectedStats(); as selected) {
             <div class="map-selected-panel" aria-live="polite">
                 <div class="map-selected-panel-header">
                     <strong>{{ selected.name }}</strong>
-                    @if (isRoomSelected(selected.id)) {
                     <button type="button" class="map-clear-selection" (click)="clearRoomSelection()"
                         aria-label="Clear selected room">Clear</button>
-                    }
                 </div>
                 @if (selected.hasValidCapacity) {
                 <p>{{ selected.population === null ? 'No reading' : selected.population }} / {{ selected.capacity }}

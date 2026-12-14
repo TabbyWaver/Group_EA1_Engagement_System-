@@ -543,6 +543,7 @@ export class Map {
     });
 
     hoveredStats = computed(() => findById(this.roomStats(), this.hoveredRoomId()) ?? null);
+    selectedStats = computed(() => findById(this.roomStats(), this.selectedRoomId()) ?? null);
     inspectedStats = computed(() => findById(this.roomStats(), this.inspectedRoomId()) ?? null);
 
     private parsedActivities = computed(() => {
