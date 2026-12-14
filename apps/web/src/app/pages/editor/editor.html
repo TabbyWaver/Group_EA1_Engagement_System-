@@ -211,7 +211,7 @@
       <div class="section-head">
         <h2>Layout JSON</h2>
         <span>
-          <button class="ghost" (click)="importOpen = true">Import</button>
+          <button class="ghost" (click)="importError = ''; importOpen = true">Import</button>
           <button class="ghost" (click)="copy('sql')">Copy for SQL</button>
           <button class="ghost" (click)="copy('json')">Copy</button>
         </span>
@@ -225,7 +225,8 @@
   <div class="dialog" role="dialog" aria-label="Import layout" (click)="$event.stopPropagation()">
     <h2>Import a layout</h2>
     <p>Paste layout JSON. The value straight from your SQL file, including the quotes and <code>::jsonb</code>, works too.</p>
-    <textarea rows="12" spellcheck="false" [(ngModel)]="importText"></textarea>
+    <textarea rows="12" spellcheck="false" [(ngModel)]="importText" (ngModelChange)="importError = ''"></textarea>
+    <div *ngIf="importError" class="field-error" role="alert">{{ importError }}</div>
     <div class="actions">
       <button class="ghost" (click)="importOpen = false">Cancel</button>
       <button class="primary" (click)="applyImport()">Import layout</button>

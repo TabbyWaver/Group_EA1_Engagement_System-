@@ -33,7 +33,15 @@ const ARG_PAIRS: Record<string, number> = { M: 1, L: 1, C: 3, Z: 0 };
 
 
 export function parsePath(d: string): PathCommand[] {
-  const tokens = d.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[a-zA-Z]/g) ?? [];
+  // Keep every non-whitespace character so unexpected input cannot disappear.
+  const raw = d.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|\S/g) ?? [];
+  const tokens = raw.filter((token, index) => {
+    if (token !== ',') return true;
+    if (!Number.isFinite(Number(raw[index - 1])) || !Number.isFinite(Number(raw[index + 1]))) {
+      throw new Error('A comma must separate two coordinates');
+    }
+    return false;
+  });
   const out: PathCommand[] = [];
   let cmd: string | null = null;
   let cur: Point = [0, 0];
@@ -46,7 +54,7 @@ export function parsePath(d: string): PathCommand[] {
     if (/^[a-zA-Z]$/.test(t)) {
       const up = t.toUpperCase();
       if (!(up in ARG_PAIRS) && up !== 'H' && up !== 'V') {
-        throw new Error(`"${t}" commands aren't supported – use M, L, C or Z`);
+        throw new Error(`Unsupported command "${t}" – use M, L, H, V, C or Z`);
       }
       i++;
       if (up === 'Z') {
@@ -54,11 +62,15 @@ export function parsePath(d: string): PathCommand[] {
         cur = [...start] as Point;
         cmd = null;
       } else {
+        if (i === tokens.length || /^[a-zA-Z]$/.test(tokens[i])) {
+          throw new Error(`"${t}" needs coordinates`);
+        }
         cmd = t;
       }
       continue;
     }
 
+    if (!Number.isFinite(Number(t))) throw new Error(`Invalid coordinate "${t}"`);
     if (!cmd) throw new Error(`Expected a command before "${t}"`);
     const up = cmd.toUpperCase();
     const rel = cmd !== up;
@@ -75,8 +87,8 @@ export function parsePath(d: string): PathCommand[] {
 
     const count = ARG_PAIRS[up] * 2;
     const nums = tokens.slice(i, i + count).map(Number);
-    if (nums.length < count || nums.some((n) => Number.isNaN(n))) {
-      throw new Error(`"${cmd}" needs ${count} numbers`);
+    if (nums.length < count || !nums.every(Number.isFinite)) {
+      throw new Error(`"${cmd}" needs ${count} finite numbers`);
     }
     i += count;
 
@@ -95,6 +107,9 @@ export function parsePath(d: string): PathCommand[] {
   }
 
   if (out.length && out[0].type !== 'M') throw new Error('A path must start with M');
+  if (out.some(c => c.pts.some(p => !p.every(Number.isFinite)))) {
+    throw new Error('Relative coordinates exceed the supported number range');
+  }
   return out;
 }
 
@@ -124,26 +139,34 @@ export function jsonToFloors(json: unknown): { floors: Floor[]; errors: string[]
     throw new Error('The layout must be an object of floors, e.g. { "ground": [ ... ] }');
   }
   const errors: string[] = [];
-  const floors = Object.entries(json as Record<string, unknown>).map(([key, rooms]): Floor => {
+  const floors: Floor[] = [];
+  const entries = Object.entries(json);
+  if (!entries.length) errors.push('The layout needs at least one floor');
+  for (const [key, rooms] of entries) {
+    if (!key.trim()) errors.push('Each floor needs a name');
     if (!Array.isArray(rooms)) {
       errors.push(`Floor "${key}" isn't a list of rooms`);
-      return { key, rooms: [] };
+      continue;
     }
-    return {
-      key,
-      rooms: rooms.map((r: any, i: number): Room => {
-        const name = typeof r?.name === 'string' ? r.name : `Room ${i + 1}`;
-        let commands: PathCommand[] = [];
-        try {
-          commands = parsePath(String(r?.svgpath ?? ''));
-        } catch (e) {
-          errors.push(`${key} / ${name}: ${(e as Error).message}`);
-        }
-        return { name, commands };
-      }),
-    };
-  });
-  return { floors, errors };
+    const floor: Floor = { key, rooms: [] };
+    for (const [i, room] of rooms.entries()) {
+      if (typeof room?.name !== 'string' || !room.name.trim()) {
+        errors.push(`${key} / room ${i + 1}: expected a room with a name`);
+        continue;
+      }
+      if (typeof room.svgpath !== 'string') {
+        errors.push(`${key} / ${room.name}: svgpath must be a string`);
+        continue;
+      }
+      try {
+        floor.rooms.push({ name: room.name, commands: parsePath(room.svgpath) });
+      } catch (e) {
+        errors.push(`${key} / ${room.name}: ${(e as Error).message}`);
+      }
+    }
+    floors.push(floor);
+  }
+  return { floors: errors.length ? [] : floors, errors };
 }
 
 
@@ -326,6 +349,7 @@ const roundCmd = (c: PathCommand, precision: number): PathCommand => ({
 
 
 export function doorCommands(s: Segment, click: Point, width: number, precision = 1): PathCommand[] {
+  if (!Number.isFinite(width) || width <= 0) throw new Error('Door width must be a positive number');
   const table = lengthTable(s);
   const total = table[table.length - 1].len;
   if (total < width + 1) {
@@ -342,6 +366,33 @@ export function doorCommands(s: Segment, click: Point, width: number, precision 
   out.push({ type: 'M', pts: [afterStart] });
   if (after) out.push(after);
   return out.map((c) => roundCmd(c, precision));
+}
+
+export function cutDoor(cmds: PathCommand[], wall: Segment, click: Point, width: number, precision = 1): PathCommand[] {
+  const replacement = doorCommands(wall, click, width, precision);
+  const result = cmds.slice(0, wall.cmdIndex);
+  result.push(...replacement);
+
+  // The doorway's M changes the target of Z. Spell out the original closing
+  // wall until the next subpath, leaving other subpaths and existing gaps alone.
+  let move = wall.cmdIndex - 1;
+  while (move >= 0 && cmds[move].type !== 'M') move--;
+  if (move < 0) throw new Error('The wall has no starting move command');
+  const start = cmds[move].pts[0];
+  for (let i = wall.cmdIndex + 1; i < cmds.length; i++) {
+    const cmd = cmds[i];
+    if (cmd.type === 'M') return result.concat(cmds.slice(i));
+    if (cmd.type === 'Z') {
+      // Some curves already end exactly at the start.
+      const end = result[result.length - 1].pts.at(-1)!;
+      if (end[0] !== start[0] || end[1] !== start[1]) {
+        result.push({ type: 'L', pts: [[...start]] });
+      }
+    } else {
+      result.push(cmd);
+    }
+  }
+  return result;
 }
 
 

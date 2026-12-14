@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Editor } from './editor';
 import type { LayoutRecord } from './layout-api.service';
 import { LayoutPreviewComponent } from './layout-preview.component';
-import type { LayoutJson } from './path-utils';
+import { LayoutJson, Point, parsePath, segments } from './path-utils';
 
 // jsdom has no WebGL context. Keep the editor's real template and input bindings.
 @Component({ selector: 'app-layout-preview', template: '' })
@@ -265,5 +265,114 @@ describe('Editor', () => {
     request(second.id).flush(second);
     expect(editor.canUndo).toBe(false);
     expect(editor.canRedo).toBe(false);
+  });
+
+  describe('doorways', () => {
+    // Main Stage Arena and Entrance Hall from the local seed layout.
+    const arena = 'M -500 -500 L 100 -500 L 100 0 L -500 0 Z';
+    const hall = 'M -300 -200 L -50 -200 C 0 -140 -100 -60 -50 0 L -300 0 Z';
+
+    function cut(path: string, wall: number, click: Point) {
+      list([]);
+      editor.onRawInput(path);
+      editor.onRawBlur();
+      editor.setTool('door');
+      editor['toSvg'] = () => click;
+      editor.onSegmentDown(new PointerEvent('pointerdown', { button: 0 }), wall);
+      expect(editor.statusIsError).toBe(false);
+      return editor.previewLayout[editor.floor!.key][editor.roomIdx].svgpath;
+    }
+
+    it('keeps the original closing wall after cutting a straight wall, including undo/redo', () => {
+      const result = cut(arena, 0, [-200, -500]);
+      expect(result).toBe('M -500 -500 L -225 -500 M -175 -500 L 100 -500 L 100 0 L -500 0 L -500 -500');
+      editor.undo();
+      expect(editor.rawValue).toBe(arena);
+      expect(editor.canUndo).toBe(false);
+      editor.redo();
+      expect(editor.rawValue).toBe(result);
+    });
+
+    it('preserves both cubic pieces and the room boundary when cutting a curved wall', () => {
+      const walls = segments(parsePath(cut(hall, 1, [-50, -100])));
+      expect(walls.map(w => w.kind)).toEqual(['L', 'C', 'C', 'L', 'L']);
+      expect(walls[1].from).toEqual([-50, -200]);
+      expect(walls[2].pts[2]).toEqual([-50, 0]);
+      expect(walls[4]).toMatchObject({ from: [-300, 0], pts: [[-300, -200]] });
+    });
+
+    it('can cut the closing wall itself without bridging the gap', () => {
+      expect(cut(arena, 3, [-500, -250])).toBe(
+        'M -500 -500 L 100 -500 L 100 0 L -500 0 L -500 -225 M -500 -275 L -500 -500'
+      );
+    });
+
+    it('only expands the affected subpath closure', () => {
+      const path = 'M 0 0 L 100 0 L 100 100 Z M 200 0 L 300 0 L 300 100 Z';
+      expect(cut(path, 3, [250, 0])).toBe(
+        'M 0 0 L 100 0 L 100 100 Z M 200 0 L 225 0 M 275 0 L 300 0 L 300 100 L 200 0'
+      );
+    });
+  });
+
+  it('rejects the entire import on an unsupported command and preserves the draft and history', () => {
+    list();
+    request(first.id).flush(first);
+    editor.title = 'Draft title';
+    editor.addRoom();
+    editor.addRoom();
+    editor.undo();
+    const drawing = editor.outputJson;
+    const input = JSON.stringify({
+      ...second.layout,
+      lower: [{ name: 'Lounge', svgpath: 'M 0 0 Q 30 10 40 50' }],
+    });
+    editor.importOpen = true;
+    editor.importText = input;
+    editor.applyImport();
+    fixture.detectChanges();
+
+    expect(editor.outputJson).toBe(drawing);
+    expect(editor.layoutId).toBe(first.id);
+    expect(editor.title).toBe('Draft title');
+    expect(editor.date).toBe(first.date);
+    expect(editor.roomIdx).toBe(1);
+    expect(editor.importOpen).toBe(true);
+    expect(editor.importText).toBe(input);
+    expect(editor.statusIsError).toBe(true);
+    expect(fixture.nativeElement.querySelector('.dialog [role="alert"]')?.textContent)
+      .toMatch(/lower.*Lounge.*Q/);
+    editor.redo();
+    expect(editor.floor?.rooms).toHaveLength(3);
+    editor.undo();
+    editor.undo();
+    expect(JSON.parse(editor.outputJson)).toEqual(first.layout);
+  });
+
+  it.each([
+    { ground: 'not an array' },
+    { ground: [null] },
+    { ground: [{ name: 'Hall' }] },
+    { ground: [{ name: 'Hall', svgpath: [] }] },
+    { ground: [{ name: 'Hall', svgpath: 'M 0 0 C 1 2' }] },
+  ])('rejects malformed layout %j before checkpointing', layout => {
+    list([]);
+    const original = editor.outputJson;
+    editor.importText = JSON.stringify(layout);
+    editor.applyImport();
+    expect(editor.statusIsError).toBe(true);
+    expect(editor.outputJson).toBe(original);
+    expect(editor.canUndo).toBe(false);
+  });
+
+  it('imports quoted SQL JSONB, compact relative paths and intentionally empty rooms', () => {
+    list([]);
+    editor.importText = `'{"ground":[{"name":"Sam''s","svgpath":"m1,2h3v4l-3,0z"},{"name":"Draft","svgpath":""}]}'::jsonb,`;
+    editor.applyImport();
+    expect(editor.statusIsError).toBe(false);
+    expect(editor.previewLayout['ground']).toEqual([
+      { name: "Sam's", svgpath: 'M 1 2 L 4 2 L 4 6 L 1 6 Z' },
+      { name: 'Draft', svgpath: '' },
+    ]);
   });
 });

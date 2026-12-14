@@ -1,5 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ShapeUtils } from 'three';
+import { cutDoor, parsePath, segments, serializePath } from '../../pages/editor/path-utils';
 import { Map } from './map';
 
 describe('Map', () => {
@@ -22,6 +24,20 @@ describe('Map', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('reads an editor doorway as a gap in the wall without cutting across the room floor', () => {
+    const commands = parsePath('M 0 0 L 100 0 L 100 80 L 0 80 Z');
+    const cut = cutDoor(commands, segments(commands)[0], [50, 0], 20);
+    const walls: { x: number; y: number }[][] = [];
+    component['createWallFromPoints2'] = points => walls.push(points);
+    const shape = component['parseSvgPath2'](serializePath(cut));
+
+    expect(Math.abs(ShapeUtils.area(shape.getPoints()))).toBe(8000);
+    expect(walls).toEqual([
+      [{ x: 0, y: 0 }, { x: 40, y: 0 }],
+      [{ x: 60, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }, { x: 0, y: 80 }, { x: 0, y: 0 }],
+    ]);
+  });
 
   it('loads rooms for the first floor and then for the floor selected by name', async () => {
     component.floors.set([

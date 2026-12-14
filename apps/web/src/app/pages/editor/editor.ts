@@ -12,7 +12,7 @@ import {
   Segment,
   boundsOf,
   controlLines,
-  doorCommands,
+  cutDoor,
   floorsToJson,
   formatLayoutJson,
   jsonToFloors,
@@ -116,6 +116,7 @@ export class Editor implements OnInit, AfterViewInit {
   statusIsError = false;
   importOpen = false;
   importText = '';
+  importError = '';
 
   toast: { text: string; kind: 'saving' | 'saved' | 'error' } | null = null;
   private toastTimer?: ReturnType<typeof setTimeout>;
@@ -517,9 +518,9 @@ export class Editor implements OnInit, AfterViewInit {
     const seg = this.segs[si];
     if (!room || !seg) return;
     try {
-      const repl = doorCommands(seg, this.toSvg(e), this.doorWidth, this.precision);
+      const commands = cutDoor(room.commands, seg, this.toSvg(e), this.doorWidth, this.precision);
       this.checkpoint();
-      room.commands.splice(seg.cmdIndex, 1, ...repl);
+      room.commands = commands;
       this.selectedCmd = null;
       this.changed();
       this.setStatus(`Added a ${this.doorWidth} wide door to ${room.name}. Remember to cut the matching door in the room on the other side.`);
@@ -632,42 +633,49 @@ export class Editor implements OnInit, AfterViewInit {
 
 
   private loadJson(json: unknown, source: 'sample' | 'import' | 'saved'): boolean {
+    let floors: Floor[];
     try {
-      const { floors, errors } = jsonToFloors(json);
-      // Imports can be repaired, but never adopt a partially decoded saved drawing.
-      if (source === 'saved' && errors.length) {
-        this.setStatus(`Couldn't load layout: ${errors.join('; ')}`, true);
-        return false;
+      const parsed = jsonToFloors(json);
+      const errors = parsed.errors;
+      if (errors.length) {
+        const more = errors.length > 3 ? ` (+${errors.length - 3} more)` : '';
+        throw new Error(errors.slice(0, 3).join('; ') + more);
       }
-      if (source === 'import') this.checkpoint();
-      this.floors = floors;
-      this.floorIdx = Math.max(0, floors.length - 1);
-      this.roomIdx = 0;
-      this.selectedCmd = null;
-      this.rawDraft = null;
-      this.changed();
-      if (this.canvasRef) this.fitView();
-      if (errors.length) this.setStatus(`Loaded with problems: ${errors.join('; ')}`, true);
-      return true;
+      floors = parsed.floors;
     } catch (e) {
-      this.setStatus((e as Error).message, true);
+      this.setStatus(`Couldn't load layout: ${(e as Error).message}`, true);
       return false;
     }
+
+    // Do not alter the drawing or either history stack until every room is valid.
+    if (source === 'import') this.checkpoint();
+    this.floors = floors;
+    this.floorIdx = Math.max(0, floors.length - 1);
+    this.roomIdx = 0;
+    this.selectedCmd = null;
+    this.rawDraft = null;
+    this.changed();
+    if (this.canvasRef) this.fitView();
+    return true;
   }
 
   applyImport(): void {
+    this.importError = '';
     let text = this.importText.trim().replace(/::jsonb\s*,?$/i, '').trim();
     if (text.startsWith("'") && text.endsWith("'")) text = text.slice(1, -1).replace(/''/g, "'");
     let json: unknown;
     try {
       json = JSON.parse(text);
     } catch (e) {
-      return this.setStatus(`That isn't valid JSON: ${(e as Error).message}`, true);
+      this.importError = `That isn't valid JSON: ${(e as Error).message}`;
+      return this.setStatus(this.importError, true);
     }
     if (this.loadJson(json, 'import')) {
       this.importOpen = false;
       this.importText = '';
       this.setStatus('Layout imported');
+    } else {
+      this.importError = this.status;
     }
   }
 
