@@ -1,0 +1,11 @@
+Preparation:
+- Maintain up to date contact information in WhatsApp for all group members.
+- Remove all group related emails from university accounts once used.
+
+Responce:
+- The person who's account is impacted informs the group of this event.
+- The compromised account is removed from Trello, GitHub and OneDrive with a personal account being added instead.
+- Any group information on the compromised account is to be removed if possible.
+
+Extra:
+- In the case that all university accounts are compramised, the above actions will be taken for all accounts and work will resume from the latest offline backup of the OneDrive directory.
