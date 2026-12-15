@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RadioActive</string>
+    <string name="title_activity_main">RadioActive</string>
+    <string name="package_name">com.onrender.radioactive</string>
+    <string name="custom_url_scheme">com.onrender.radioactive</string>
+</resources>
