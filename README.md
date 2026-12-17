@@ -1,13 +1,21 @@
+# Radioactive
+An event management platform with attendance led analytics and insights.
 
-yousef alnoon
-https://group-ea1-engagement-system.onrender.com/login
+A live demo is available at https://group-ea1-engagement-system.onrender.com/login with username 'bob@example.com' and password 'sam, is a gatekeeper'.
 
-see https://blog.zohowebstatic.com/sites/zblogs/images/backstage/03_expo_3d_floor_planner.gif
+## Requirements
 
+## Build
+### Web App & API
+To build both the web application and API together run the following command at the project's root directory.
+```sh
+npm run dev
+```
+
+### Mobile & API
 ## To make mobile app
-https://capacitorjs.com/solution/angular
-
-but use 
+To port the Angular application to an android or ios application we recommend using (Capacitor.js)[https://capacitorjs.com/solution/angular] whose documentation is available (here)[https://capacitorjs.com/solution/angular].
+For the version included though we advise using 
 ```sh
 ng build -c production
 ```
@@ -15,9 +23,21 @@ instead of
 ```sh
 ng build --prod
 ```
-as the latter was removed in at some point
+as the latter was removed from the included version.
+A warning will occur due to configured size limits however this is okay to ignare in this scenario.
 
-It gives a warning that we're big but thats okay.
+To run the API use the following command executed at the project's root directory.
+```sh
+npm run dev -w apps/api
+```
 
-## For furniture
-https://threejsassets.com/assets/basking-alligator
+## Contributions
+This project was done by students of Northumbria University.
+MAKE THESE LINKS
+**Project Lead:** Alex
+**Database:** Yousef
+**Data Simulation:** Harris
+**Dashboard: **Ekene
+**API:** Sam
+**Design Lead:** Ethan
+**Designs:** Saqer
