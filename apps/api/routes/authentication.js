@@ -1,5 +1,6 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import { rateLimit } from 'express-rate-limit'
 
 export function authenticationRouterOpen(pool) {
     const router = express.Router();
@@ -11,7 +12,17 @@ export function authenticationRouterOpen(pool) {
         });
     });
 
-    router.post('/login', async (req, res) => {
+    const loginLimiter = rateLimit({
+        windowMs: 60 * 1000,
+        limit: 5,
+        standardHeaders: 'draft-7',
+        legacyHeaders: false,
+        message: {
+            error: 'You have incorrectly entered your password too many times'
+        }
+    });
+
+    router.post('/login', loginLimiter, async (req, res) => {
         //pg.types.setTypeParser(20, Number); Hopefully not needed
         const { email, password } = req.body ?? {};
         if (!email || !password) {
@@ -33,7 +44,7 @@ export function authenticationRouterOpen(pool) {
         );
         req.session.userId = user.id;
     
-        res.json({ id: user.id, email: user.email, name: user.name });
+        res.status(200).json({ id: user.id, email: user.email, name: user.name });
     });
 
     return router;
