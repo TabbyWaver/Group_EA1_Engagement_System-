@@ -41,7 +41,7 @@ npm run dev -w apps/api
 If you run into any issues running Radioactive, please open an issue. Please include all the information we would need to diagnose your issue.
 
 ## Liscence
-Feel free to adapt or use this work however you see fit.
+Licensed under the MIT license.
 
 ## Contributions
 This project was done by students of Northumbria University.
