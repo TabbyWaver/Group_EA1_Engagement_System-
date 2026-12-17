@@ -646,7 +646,7 @@ export class Map {
             60,
             initialSize.width / initialSize.height,
             1,
-            2000
+            2100
         );
         camera.position.set(0, 400, -120);
 
@@ -794,8 +794,8 @@ export class Map {
         dirLight1.castShadow = true;
 
         // Shadow map quality
-        dirLight1.shadow.mapSize.width = 2048;
-        dirLight1.shadow.mapSize.height = 2048;
+        dirLight1.shadow.mapSize.width = 4096;
+        dirLight1.shadow.mapSize.height = 1024;
 
         // Shadow camera bounds
         dirLight1.shadow.camera.left = -600;
