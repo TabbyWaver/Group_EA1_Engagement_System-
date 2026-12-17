@@ -30,8 +30,18 @@ To run the API use the following command executed at the project's root director
 npm run dev -w apps/api
 ```
 
+### Database Setup
+
+
+## Getting Started
+
+## Testing
+
 ## Support
 If you run into any issues running Radioactive, please open an issue. Please include all the information we would need to diagnose your issue.
+
+## Liscence
+Feel free to adapt or use this work however you see fit.
 
 ## Contributions
 This project was done by students of Northumbria University.
