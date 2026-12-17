@@ -13,7 +13,6 @@ npm run dev
 ```
 
 ### Mobile & API
-## To make mobile app
 To port the Angular application to an android or ios application we recommend using (Capacitor.js)[https://capacitorjs.com/solution/angular] whose documentation is available (here)[https://capacitorjs.com/solution/angular].
 For the version included though we advise using 
 ```sh
@@ -30,6 +29,9 @@ To run the API use the following command executed at the project's root director
 ```sh
 npm run dev -w apps/api
 ```
+
+## Support
+If you run into any issues running Radioactive, please open an issue. Please include all the information we would need to diagnose your issue.
 
 ## Contributions
 This project was done by students of Northumbria University.
